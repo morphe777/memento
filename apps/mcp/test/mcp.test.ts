@@ -151,7 +151,10 @@ describe('MCP L6', () => {
   it('business errors come back as tool errors with the readable code', async () => {
     const groups = (await api.inject({ url: '/api/v1/groups', headers: { cookie } })).json();
     const idea = (
-      await rpc('tools/call', { name: 'create_idea', arguments: { title: 'Peinture', groupIds: [groups[0].id] } })
+      await rpc('tools/call', {
+        name: 'create_idea',
+        arguments: { title: 'Peinture', groupIds: [groups[0].id] },
+      })
     ).body;
     const id = JSON.parse(idea.result.content[0].text).id;
     await rpc('tools/call', { name: 'promote_idea', arguments: { id } });
