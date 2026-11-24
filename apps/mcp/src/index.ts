@@ -233,7 +233,7 @@ export function buildServer(call: Call, canWrite = true) {
 
   tool(
     'search',
-    'Recherche globale (objectifs, projets, idées, tâches, Inbox), classée par pertinence.',
+    'Recherche globale (objectifs, projets, idées, tâches, Inbox), classée par pertinence. Seulement ce qui est ouvert (D-184) : objectifs actifs ou en pause, projets ni terminés ni abandonnés, tâches à faire ; le reste se lit par list_* avec un filtre de statut.',
     { q: z.string() },
     (a) => call('GET', p`/search${qs({ q: a.q })}`),
   );

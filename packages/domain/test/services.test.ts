@@ -361,6 +361,23 @@ describe('L1 référentiel', () => {
     expect(r.idea[0].title).toBe('Sécuriser le réseau');
     expect(search(ctx, 'notaire').inbox[0].title).toBe('Appeler le notaire');
   });
+
+  it('D-184: search leaves out what is finished (tasks done, projects done or abandoned, objectives closed)', () => {
+    const ctx = makeCtx();
+    const { group } = lookups(ctx);
+    const done = createTask(ctx, { title: 'Notaire signé', durationMin: 15 });
+    createTask(ctx, { title: 'Notaire à rappeler', durationMin: 15 });
+    completeTask(ctx, done.id);
+    const p = createProject(ctx, { title: 'Garage rangé', groupIds: [group('Travaux').id] });
+    updateProject(ctx, p.id, { status: 'abandoned' });
+    createProject(ctx, { title: 'Garage isolé', groupIds: [group('Travaux').id] });
+    const o = createObjective(ctx, { title: 'Courir 10 km', deadline: '2026-12-31' });
+    updateObjective(ctx, o.id, { status: 'achieved' });
+    createObjective(ctx, { title: 'Courir un semi', deadline: '2026-12-31' });
+    expect(search(ctx, 'notaire').inbox.map((t) => t.title)).toEqual(['Notaire à rappeler']);
+    expect(search(ctx, 'garage').idea.map((t) => t.title)).toEqual(['Garage isolé']);
+    expect(search(ctx, 'courir').objective.map((t) => t.title)).toEqual(['Courir un semi']);
+  });
 });
 
 describe('L3 planification', () => {
