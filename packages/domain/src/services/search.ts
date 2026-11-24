@@ -1,5 +1,7 @@
 import { eq, schema } from '@memento/db';
 // Spotlight search (F-01 to F-04). Ranking lives in rules/search.ts; volumes are small (mono-user).
+// D-184 (user request 25/11/2026): only what is still open: objectives active or paused, projects neither done nor
+// abandoned, tasks to do. Finished things stay reachable from their pages (closed objectives, reports, journal).
 import type { Ctx } from '../context.ts';
 import { rankResults, type Searchable } from '../rules/search.ts';
 
@@ -19,6 +21,7 @@ export function search(ctx: Ctx, q: string) {
       .select()
       .from(objective)
       .all()
+      .filter((o) => o.status === 'active' || o.status === 'paused')
       .map((o) => ({
         type: 'objective' as const,
         id: o.id,
@@ -30,6 +33,7 @@ export function search(ctx: Ctx, q: string) {
       .select()
       .from(project)
       .all()
+      .filter((p) => p.status !== 'done' && p.status !== 'abandoned')
       .map((p) => ({
         type: p.status === 'idea' ? ('idea' as const) : ('project' as const),
         id: p.id,
@@ -41,7 +45,7 @@ export function search(ctx: Ctx, q: string) {
       .select()
       .from(task)
       .all()
-      .filter((t) => t.status !== 'cancelled')
+      .filter((t) => t.status === 'todo')
       .map((t) => ({
         type: t.projectId ? ('task' as const) : ('inbox' as const),
         id: t.id,
