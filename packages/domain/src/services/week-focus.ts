@@ -74,9 +74,26 @@ export const plainWeekFocus = (f: Facts) =>
 
 const clean = (text: string) => text.trim().replace(/\s+/g, ' ').slice(0, FOCUS_TEXT_MAX);
 
+/** Sent to the provider: strict structured outputs need every field required. */
+const AI_SCHEMA = z.object({
+  items: z.array(z.object({ text: z.string(), projectId: z.string().nullable() })),
+});
+/** Read leniently: a model may leave out projectId. */
 const AI_OUTPUT = z.object({
   items: z.array(z.object({ text: z.string(), projectId: z.string().nullable().optional() })),
 });
+
+/**
+ * User report 25/11/2026: a model leaked the rest of its JSON into the text (« Rencontrer l'officiant",
+ * "projectId":"… »). A line stops at the first straight double quote (French text uses « »); a project id found in
+ * the leak is kept as the link.
+ */
+function unleak(text: string, projectId: string | null | undefined) {
+  const at = text.indexOf('"');
+  if (at < 0) return { text, projectId: projectId ?? null };
+  const leaked = /"projectId"\s*:\s*"([0-9a-f-]{36})"/.exec(`${text.slice(at)}"`)?.[1] ?? null;
+  return { text: text.slice(0, at), projectId: projectId ?? leaked };
+}
 
 async function aiWeekFocus(ctx: Ctx, f: Facts, llm: Llm) {
   const s = getSettings(ctx);
@@ -88,12 +105,13 @@ async function aiWeekFocus(ctx: Ctx, f: Facts, llm: Llm) {
       projects: f.projects.slice(0, 5),
       userContext: s['ai.instructions'].trim() || null,
     })}`,
-    schema: z.toJSONSchema(AI_OUTPUT) as Record<string, unknown>,
+    schema: z.toJSONSchema(AI_SCHEMA) as Record<string, unknown>,
   });
   const out = AI_OUTPUT.safeParse(parseJsonObject(text));
   const known = new Set(f.projects.map((p) => p.id));
   const items = out.success
     ? out.data.items
+        .map((i) => unleak(i.text, i.projectId))
         .map((i) => ({
           text: clean(i.text),
           projectId: i.projectId && known.has(i.projectId) ? i.projectId : null,
