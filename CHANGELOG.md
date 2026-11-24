@@ -3,6 +3,14 @@
 Format : une entrée par version publiée (tag `vX.Y.Z`, image `morphe777/memento:X.Y.Z`). Les décisions détaillées
 sont dans [`docs/DECISIONS.md`](docs/DECISIONS.md).
 
+## 1.5.2 — 2026-11
+
+- **Cap de la semaine** : un modèle d'IA pouvait laisser un morceau de sa réponse dans le texte (« …","projectId":"… »).
+  Le texte s'arrête désormais au premier guillemet droit et le lien au projet est récupéré ; le schéma envoyé à
+  l'IA rend `projectId` obligatoire, comme l'exige le mode strict des fournisseurs.
+- **Recherche (⌘K)** : seulement ce qui est ouvert ; les tâches faites, projets terminés ou abandonnés et objectifs
+  clos n'y remontent plus (D-184).
+
 ## 1.5.1 — 2026-11
 
 - **Barres d'avancement** : le remplissage part de la gauche, d'une seule couleur (bleu avance, vert dans les
