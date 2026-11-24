@@ -112,6 +112,31 @@ describe('D-175 Cap de la semaine', () => {
     expect(r2.aiError).toBeTruthy();
   });
 
+  it('a model that leaks the JSON into the text (« …\\",\\"projectId\\":\\"… »): the text stops, the link is read', async () => {
+    const ctx = makeCtx('2026-10-26T08:00:00.000Z');
+    const { bath, books } = week(ctx);
+    let schema: Record<string, unknown> = {};
+    const r = await refreshWeekFocus(ctx, W, async (req) => {
+      schema = req.schema;
+      return {
+        model: 'fake',
+        text: JSON.stringify({
+          items: [
+            { text: `Poser le **carrelage**","projectId":"${bath.id}` },
+            { text: 'Boucler la compta', projectId: books.id },
+          ],
+        }),
+      };
+    });
+    expect(r.focus.items).toEqual([
+      { text: 'Poser le **carrelage**', projectId: bath.id },
+      { text: 'Boucler la compta', projectId: books.id },
+    ]);
+    // Strict structured outputs need every field required (else the provider refuses the schema).
+    const item = (schema.properties as any).items.items;
+    expect(item.required).toEqual(['text', 'projectId']);
+  });
+
   it('written by hand: 2 lines at most, empty ones dropped', () => {
     const ctx = makeCtx('2026-10-26T08:00:00.000Z');
     week(ctx);
