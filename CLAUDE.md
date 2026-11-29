@@ -64,7 +64,14 @@ Le dépôt GitHub est **public**. Chaque changement passe ces règles.
 
 **Version et livraison**
 - Commits locaux en anglais, fichiers ajoutés un par un, messages factuels.
-- Me demander avant tout push, tag, image Docker, ou action sur la production.
+- **Process (29/11/2026)** :
+  1. **Fin d'un dev** : le publier en DEV (`pnpm build` puis redémarrer l'API sur 4500, et le worker / MCP si leur
+     code a changé), vérifier que le serveur de dev répond, puis me dire que je peux vérifier.
+  2. **« Go en prod »** = tout faire sans redemander : doc à jour (DECISIONS, guide IA, CHANGELOG), version,
+     vérifications de version, commit, push GitHub, tag, image Docker construite et poussée
+     (`./install/build-and-push.sh`). Je fais seulement la dernière action sur l'hôte Docker (pull + redémarrage) :
+     me la donner en une ligne.
+  - Sans « go en prod » : ni push, ni tag, ni image, ni action sur la production.
 - Avant une version, une seule fois en local : `pnpm check`, `pnpm test:dates`, `pnpm test:e2e` (parcours
   Playwright, base jetable).
 - Version : la même dans tous les `package.json` et `docker-compose.yml`, une entrée dans `CHANGELOG.md`, puis
