@@ -30,3 +30,18 @@ export function lookups(ctx: Ctx) {
     group: (name: string) => groups.find((g) => g.name === name)!,
   };
 }
+
+/** Strict structured outputs (OpenRouter, OpenAI): every object lists all its fields as required, no extra one. */
+export function strictProblems(node: unknown, path = '$'): string[] {
+  if (!node || typeof node !== 'object') return [];
+  const n = node as Record<string, unknown>;
+  const out: string[] = [];
+  if (n.type === 'object' && n.properties) {
+    const keys = Object.keys(n.properties as object);
+    const req = (n.required as string[] | undefined) ?? [];
+    for (const k of keys) if (!req.includes(k)) out.push(`${path}.${k} not required`);
+    if (n.additionalProperties !== false) out.push(`${path} allows extra properties`);
+  }
+  for (const [k, v] of Object.entries(n)) out.push(...strictProblems(v, `${path}/${k}`));
+  return out;
+}

@@ -10,6 +10,8 @@ sont dans [`docs/DECISIONS.md`](docs/DECISIONS.md).
   l'IA rend `projectId` obligatoire, comme l'exige le mode strict des fournisseurs.
 - **Recherche (⌘K)** : seulement ce qui est ouvert ; les tâches faites, projets terminés ou abandonnés et objectifs
   clos n'y remontent plus (D-184).
+- **« Compléter » une fiche et « Compléter le budget »** : même correction du schéma (champs facultatifs → `null`),
+  l'appel passe en mode strict au lieu du repli en JSON libre.
 
 ## 1.5.1 — 2026-11
 
