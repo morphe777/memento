@@ -1,6 +1,6 @@
 #!/bin/bash
 # Build the Mémento image and push it to Docker Hub (morphe777/memento), tagged with the version and latest.
-# H-17: only from a clean commit tagged vVERSION (CI green), so every image matches one tagged commit.
+# H-17: only from a clean commit tagged vVERSION (checks green locally, D-185), so every image matches one tagged commit.
 set -e
 
 DOCKER_USERNAME="morphe777"
@@ -26,7 +26,7 @@ if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
     exit 1
 fi
 if [ "$(git describe --exact-match --tags HEAD 2>/dev/null)" != "v$VERSION" ]; then
-    echo "❌ Le commit courant n'a pas le tag v$VERSION (git tag v$VERSION, après une CI verte)"
+    echo "❌ Le commit courant n'a pas le tag v$VERSION (git tag v$VERSION, après les contrôles locaux)"
     exit 1
 fi
 

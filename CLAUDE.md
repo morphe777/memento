@@ -57,16 +57,18 @@ Le dépôt GitHub est **public**. Chaque changement passe ces règles.
 
 **Tests**
 - Écrire d'abord le test qui échoue, puis la correction.
-- Avant chaque commit : `pnpm check` (lint, typage, tests) et `pnpm test:dates` (autres jours, ordre aléatoire).
-  Tests à horloge fixe (`makeCtx(date)`), jamais dépendants du jour réel.
+- Avant chaque commit : `pnpm check` (lint, typage, tests, ~40 s). `pnpm test:dates` (autres jours, ordre
+  aléatoire) tourne en CI à chaque push (D-185). Tests à horloge fixe (`makeCtx(date)`), jamais dépendants du jour réel.
 - Essais manuels : instance isolée (copie de base dans le scratchpad, ports 4520 et plus, faux LLM). Ne jamais
   modifier `data/memento.db`. Redémarrer l'instance de dev avant de me demander de vérifier.
 
 **Version et livraison**
 - Commits locaux en anglais, fichiers ajoutés un par un, messages factuels.
 - Me demander avant tout push, tag, image Docker, ou action sur la production.
-- Avant une version : aussi `pnpm test:e2e` (parcours Playwright, base jetable).
-- Version : la même dans tous les `package.json` et `docker-compose.yml`, une entrée dans `CHANGELOG.md`, puis CI
-  verte, tag `vX.Y.Z`, `./install/build-and-push.sh` (refuse sans le tag).
+- Avant une version, une seule fois en local : `pnpm check`, `pnpm test:dates`, `pnpm test:e2e` (parcours
+  Playwright, base jetable).
+- Version : la même dans tous les `package.json` et `docker-compose.yml`, une entrée dans `CHANGELOG.md`, puis
+  push, tag `vX.Y.Z`, `./install/build-and-push.sh` (refuse sans le tag) sans attendre la CI (D-185). La CI reste le
+  filet : si elle échoue, me prévenir et corriger dans la version suivante.
 - Migration de base : `pnpm db:backup` avant ; après, `pnpm db:check` doit être propre.
 - `install/docker-compose.yml` n'est qu'un exemple public : la production utilise son propre compose.

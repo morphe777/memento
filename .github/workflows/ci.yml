@@ -12,6 +12,7 @@ permissions:
   contents: read
 
 jobs:
+  # D-185: the four jobs start together (none waits for another); the slowest sets the time.
   check:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -25,15 +26,32 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Lint, types, tests
         run: pnpm check
-      - name: Tests on other days and in random order (H-15)
-        run: pnpm test:dates
       - name: Dependencies without high advisory
         run: pnpm audit --audit-level high
+
+  # H-15: the suite on other days and in random order, one job per date (same dates as « pnpm test:dates »).
+  dates:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      matrix:
+        now: ['2027-01-01T00:00:00Z', '2026-11-30T23:30:00Z']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Tests on ${{ matrix.now }}, random order
+        run: pnpm vitest run --sequence.shuffle
+        env:
+          MEMENTO_TEST_NOW: ${{ matrix.now }}
 
   e2e:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-    needs: check
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4 # version from package.json « packageManager »
@@ -42,8 +60,21 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Playwright version
+        id: pw
+        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+      - name: Browser kept between runs (D-185)
+        id: browser
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}-${{ steps.pw.outputs.version }}
       - name: Browser for the end-to-end tests (H-16)
+        if: steps.browser.outputs.cache-hit != 'true'
         run: pnpm exec playwright install --with-deps chromium
+      - name: System libraries of the cached browser
+        if: steps.browser.outputs.cache-hit == 'true'
+        run: pnpm exec playwright install-deps chromium
       - name: End-to-end tests (real web UI, throw-away database)
         run: pnpm test:e2e
       - name: Keep the traces of a failure
@@ -58,7 +89,6 @@ jobs:
   image:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-    needs: check
     steps:
       - uses: actions/checkout@v4
       - name: Build the image (not pushed)

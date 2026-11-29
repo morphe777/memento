@@ -79,7 +79,8 @@ dossier `MEMENTO_DATA_DIR` de l'hôte (obligatoire) → `/data` (base `memento.d
 ### 1. Publier une version
 
 1. Version dans le `package.json` racine et les sous-paquets, entrée dans `CHANGELOG.md`, commit.
-2. CI verte, puis tag : `git tag vX.Y.Z && git push origin vX.Y.Z`.
+2. En local `pnpm check && pnpm test:dates && pnpm test:e2e`, puis tag : `git tag vX.Y.Z && git push origin vX.Y.Z`
+   (la CI vérifie la même chose en parallèle, D-185).
 3. Image, depuis ce commit tagué et propre (le script refuse sinon) :
 
 ```bash
