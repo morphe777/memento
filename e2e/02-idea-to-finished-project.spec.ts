@@ -41,12 +41,12 @@ test('an idea goes through ready, month project and finished', async ({ page }) 
   await expect(page.getByText('Projets du mois mis à jour.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Retirer du mois' })).toBeVisible();
 
-  // Complete its task, then finish the project.
+  // Complete its last task: D-187 asks to finish the project.
   await page.getByRole('button', { name: `Marquer « ${task} » comme fait` }).click();
   await expect(page.getByRole('button', { name: `Marquer « ${task} » comme à faire` })).toBeVisible();
-  await page.getByRole('button', { name: 'Terminer', exact: true }).click();
-  const dialog = page.getByRole('dialog').filter({ hasText: 'Terminer le projet' });
-  await dialog.getByRole('button', { name: 'Terminer', exact: true }).click();
+  const dialog = page.getByRole('dialog').filter({ hasText: 'Terminer le projet ?' });
+  await expect(dialog.getByText(`Toutes les tâches de « ${title} » sont faites.`)).toBeVisible();
+  await dialog.getByRole('button', { name: 'Terminer le projet' }).click();
   await expect(page.getByText('Projet terminé.')).toBeVisible();
 
   // It is finished.
