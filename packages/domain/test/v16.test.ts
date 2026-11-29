@@ -1,12 +1,11 @@
-// v1.6: D-191 (domain of a quarter objective in Planifier › Mois), D-186 (a deadline plans the task in its week), D-187 (everything done: finish the project / objective?).
+// v1.6: D-186 (a deadline plans the task in its week), D-187 (everything done: finish the project / objective?).
 import { schema } from '@memento/db';
 import { describe, expect, it } from 'vitest';
 import { allProjectsDone, allTasksDone } from '../src/rules/projects.ts';
 import { deadlineWeek } from '../src/rules/tasks.ts';
-import { getMonthPlanningPage } from '../src/services/month.ts';
 import { getPlanningPage } from '../src/services/planning.ts';
 import { completeProject, createProject, promoteProject, setProjectMonth } from '../src/services/projects.ts';
-import { createMetaObjective, createObjective } from '../src/services/referential.ts';
+import { createObjective } from '../src/services/referential.ts';
 import { completeTask, createTask, updateTask } from '../src/services/tasks.ts';
 import { monthOf, parisDate } from '../src/time.ts';
 import { lookups, makeCtx } from './helpers.ts';
@@ -112,35 +111,5 @@ describe('D-187 everything done: finish the project, close the objective?', () =
       completeTask(ctx, createTask(ctx, { title: 'Inbox', durationMin: 5 }).id).finishProject,
     ).toBeNull();
     expect(completeProject(ctx, project.id).closeObjective).toEqual({ id: o.id, title: 'But' });
-  });
-});
-
-describe('D-191 quarter objectives of Planifier › Mois carry their domain', () => {
-  it('the domain most of its path serves, else the primary domain of its meta-objective', () => {
-    const ctx = makeCtx(MONDAY);
-    const { domain, group } = lookups(ctx);
-    const meta = createMetaObjective(ctx, { title: 'Famille soudée', primaryDomainId: domain('Famille').id });
-    const withPath = createObjective(ctx, {
-      title: 'Avec projets',
-      deadline: '2026-12-31',
-      metaObjectiveId: meta.id,
-    });
-    const empty = createObjective(ctx, {
-      title: 'Sans projet',
-      deadline: '2026-12-31',
-      metaObjectiveId: meta.id,
-    });
-    for (const t of ['A', 'B'])
-      createProject(ctx, {
-        title: t,
-        groupIds: [group('Sport').id],
-        successCriterion: 'Fait',
-        objectiveId: withPath.id,
-        tasks: [{ title: 'x', durationMin: 60 }],
-        promote: true,
-      });
-    const rows = getMonthPlanningPage(ctx, '2026-12').objectives;
-    expect(rows.find((o) => o.id === withPath.id)?.domainId).toBe(domain('Santé').id);
-    expect(rows.find((o) => o.id === empty.id)?.domainId).toBe(domain('Famille').id);
   });
 });

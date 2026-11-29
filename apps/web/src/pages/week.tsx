@@ -305,16 +305,19 @@ function WeekDesktop({ ex }: { ex: Execution }) {
                 >
                   <ProjectLink r={b} />
                 </span>
-                <span className="mono text-[12px] flex-none" style={{ color: 'var(--text-muted)' }}>
-                  {fmtMin(b.durationMin)}
+                {/* Same fixed width as the week's rows: the project column lines up with theirs. */}
+                <span className="flex-none flex items-center justify-end gap-2" style={{ width: 170 }}>
+                  <span className="mono text-[12px]" style={{ color: 'var(--text-muted)' }}>
+                    {fmtMin(b.durationMin)}
+                  </span>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => toggle.mutate({ id: b.taskId, done: false })}
+                  >
+                    Fait
+                  </button>
                 </span>
-                <button
-                  type="button"
-                  className="btn btn-sm"
-                  onClick={() => toggle.mutate({ id: b.taskId, done: false })}
-                >
-                  Fait
-                </button>
               </div>
             ))}
             {ex.bonusOpen.length === 0 && <Empty>Aucun bonus en attente.</Empty>}

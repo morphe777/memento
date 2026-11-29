@@ -253,6 +253,24 @@ const FOCUS: Record<Focus, { label: string; color: string; bg: string; bar: stri
   done: { label: 'Terminé', color: 'var(--ok)', bg: 'transparent', bar: 'var(--ok)' },
 };
 
+/** D-191: the colour code in the « i »: the colour of the badge and of the bar. */
+function Swatch({ focus }: { focus: Focus }) {
+  return (
+    <span
+      aria-hidden
+      style={{
+        display: 'inline-block',
+        width: 10,
+        height: 10,
+        borderRadius: 3,
+        marginRight: 2,
+        verticalAlign: '-1px',
+        background: FOCUS[focus].bar,
+      }}
+    />
+  );
+}
+
 const OBJECTIVES_HELP = (
   <>
     <span className="tip-p">
@@ -261,22 +279,25 @@ const OBJECTIVES_HELP = (
       tâches sans durée.
     </span>
     <span className="tip-p">
-      <b>Les objectifs sont triés</b> du plus urgent au moins urgent :
+      <b>Les objectifs sont triés</b> du plus urgent au moins urgent. <b>La couleur</b> du badge et de la
+      barre d'avancement dit où il en est :
       <span className="tip-li">
-        <b>Critique</b> : échéance dépassée, ou criticité 3 / échéance dans moins d'un mois sans projet ce
-        mois-ci ;
+        <Swatch focus="critical" /> <b>Critique</b> : échéance dépassée, ou criticité 3 / échéance dans moins
+        d'un mois sans projet ce mois-ci ;
       </span>
       <span className="tip-li">
-        <b>Presque fini</b> : au plus 4 h de travail (8 h si 75 % fait) — un petit effort et il est atteint ;
+        <Swatch focus="finish" /> <b>Presque fini</b> : au plus 4 h de travail (8 h si 75 % fait) — un petit
+        effort et il est atteint ;
       </span>
       <span className="tip-li">
-        <b>À risque</b> : plus de travail que de temps d'ici l'échéance (même en n'y consacrant que lui) ;
+        <Swatch focus="at_risk" /> <b>À risque</b> : plus de travail que de temps d'ici l'échéance (même en
+        n'y consacrant que lui) ;
       </span>
       <span className="tip-li">
-        <b>En cours</b> : un projet du mois le fait avancer ;
+        <Swatch focus="on_track" /> <b>En cours</b> : un projet du mois le fait avancer ;
       </span>
       <span className="tip-li">
-        <b>Peut attendre</b> : rien ce mois-ci, ni urgent ni critique.
+        <Swatch focus="can_wait" /> <b>Peut attendre</b> : rien ce mois-ci, ni urgent ni critique.
       </span>
     </span>
     <span className="tip-p tip-dim">Si tu ne peux pas tout faire : prends dans l'ordre de la liste.</span>
@@ -285,7 +306,6 @@ const OBJECTIVES_HELP = (
 
 /** D-108: the quarter objectives sorted by where they stand, to choose what to focus on. */
 function QuarterObjectives({ page }: { page: MonthPlanningPage }) {
-  const dl = useDomainLookup();
   const rows = page.objectives;
   const first = rows.filter((o) => o.focus === 'critical' || o.focus === 'finish');
   const wait = rows.filter((o) => o.focus === 'can_wait');
@@ -321,17 +341,8 @@ function QuarterObjectives({ page }: { page: MonthPlanningPage }) {
       {rows.map((o) => {
         const f = FOCUS[o.focus];
         return (
-          <div
-            key={o.id}
-            className="flex flex-col gap-1.5"
-            style={{ borderLeft: `3px solid ${dl.color(o.domainId)}`, paddingLeft: 10 }}
-          >
+          <div key={o.id} className="flex flex-col gap-1.5">
             <div className="flex items-center gap-2 flex-wrap">
-              <span
-                className="dot flex-none"
-                style={{ background: dl.color(o.domainId) }}
-                title={dl.name(o.domainId)}
-              />
               <span
                 className="text-[11px] font-semibold flex-none"
                 style={{
