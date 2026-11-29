@@ -3,6 +3,18 @@
 Format : une entrée par version publiée (tag `vX.Y.Z`, image `morphe777/memento:X.Y.Z`). Les décisions détaillées
 sont dans [`docs/DECISIONS.md`](docs/DECISIONS.md).
 
+## 1.6.0 — 2026-11
+
+- **Deadline → plan** : une tâche qui reçoit une deadline entre dans « Semaine » du plan de sa semaine (créé au
+  besoin ; la semaine en cours si la deadline est passée). Sauf envie, tâche déjà prévue ou qui attend la
+  précédente (D-186).
+- **Tout est fait** : la dernière tâche cochée propose « Terminer le projet ? » ; le dernier projet terminé propose
+  « Clore l'objectif ? ». Jamais terminé seul ; l'API le signale à l'IA (`finishProject`, `closeObjective`) (D-187).
+- **Description** : un clic dessus la modifie dans le panneau de droite, la déplie sur une page (D-188).
+- **iPhone** : grands boutons du +, « + Tâche » s'ouvre sur l'Inbox, nom du projet cliquable dans Ma semaine (D-189).
+- **Clic droit** sur une tâche (Terminer, Deadline, Semaine, Dupliquer) ou un projet (Terminer, Pause, Deadline,
+  Dupliquer), sur ordinateur et iPad avec trackpad (D-190).
+
 ## 1.5.2 — 2026-11
 
 - **Cap de la semaine** : un modèle d'IA pouvait laisser un morceau de sa réponse dans le texte (« …","projectId":"… »).
