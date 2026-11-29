@@ -229,7 +229,7 @@ function Row({
 }) {
   const dl = useDomainLookup();
   return (
-    <div className="row-line flex items-center gap-3" style={{ minHeight: 40 }}>
+    <div data-ctx-task={t.id} className="row-line flex items-center gap-3" style={{ minHeight: 40 }}>
       <span className="dot" style={{ background: dl.color(t.domainId) }} />
       <button
         type="button"

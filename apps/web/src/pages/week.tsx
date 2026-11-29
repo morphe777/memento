@@ -276,6 +276,7 @@ function WeekDesktop({ ex }: { ex: Execution }) {
           <div style={{ background: 'var(--surface-2)' }}>
             {ex.bonusOpen.map((b) => (
               <div
+                data-ctx-task={b.taskId}
                 key={b.taskId}
                 className="flex gap-3.5 items-center"
                 style={{ padding: '12px 20px', borderTop: '1px solid var(--divider)' }}
@@ -436,6 +437,7 @@ function WeekRow({
 }) {
   return (
     <div
+      data-ctx-task={t.taskId}
       className={`row-line flex gap-3.5 ${detail ? 'items-start' : 'items-center'}`}
       style={{ padding: detail ? '14px 20px' : '10px 20px', opacity: t.done ? 0.65 : 1 }}
     >
@@ -681,9 +683,21 @@ function WeekPhone({ ex }: { ex: Execution }) {
                   {t.unplanned && <UnplannedBadge />}
                 </span>
                 {/* User request 04/11/2026: no room for a column, the project sits under the title. */}
-                <span className="text-[12px] truncate" style={{ color: 'var(--text-faint)' }}>
-                  {t.projectTitle ?? 'Inbox'}
-                </span>
+                {/* D-189: the project opens from here. */}
+                {t.projectId ? (
+                  <Link
+                    to="/projets/$id"
+                    params={{ id: t.projectId }}
+                    className="text-[13px] truncate"
+                    style={{ color: 'var(--text-muted)', padding: '2px 0' }}
+                  >
+                    {t.projectTitle}
+                  </Link>
+                ) : (
+                  <span className="text-[12px] truncate" style={{ color: 'var(--text-faint)' }}>
+                    Inbox
+                  </span>
+                )}
                 {view.showDetail && (
                   <span
                     className="text-[12px] flex flex-wrap gap-1.5 items-center"

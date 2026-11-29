@@ -381,6 +381,7 @@ function ProjectCard({
     );
   return (
     <div
+      data-ctx-project={card.projectId ?? undefined}
       className="overflow-hidden"
       style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 14 }}
     >
@@ -492,6 +493,7 @@ function PlanTaskRow({
   const bonus = t.selection === 'bonus';
   return (
     <div
+      data-ctx-task={t.taskId}
       className="row-line flex flex-wrap items-center gap-3"
       style={{
         padding: '8px 16px',

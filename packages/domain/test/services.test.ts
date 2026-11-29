@@ -429,6 +429,7 @@ describe('L3 planification', () => {
     const ctx = makeCtx('2026-10-30T08:00:00.000Z'); // planning W45 (2–8 Nov)
     for (const [i, due] of ['2026-11-06', '2026-11-03', '2026-11-20', '2026-11-04', '2026-11-05'].entries())
       createTask(ctx, { title: `Inbox ${i}`, durationMin: 30, dueDate: due });
+    setWeekItems(ctx, '2026-W45', []); // D-186 planned them; taken out by hand
     const inbox = () => getPlanningPage(ctx, '2026-W45').groups.find((g) => g.key === 'inbox')!.cards[0];
     let c = inbox();
     expect(c.tasks.map((t) => t.title)).toEqual(['Inbox 1', 'Inbox 3', 'Inbox 4']);
@@ -488,6 +489,7 @@ describe('L3 planification', () => {
 
   it('alerts on empty Santé / Famille / no experience, and "Rien à signaler" otherwise', () => {
     const { ctx, pv, inbox } = world();
+    setWeekItems(ctx, '2026-W45', []); // D-186 planned the due Inbox task; taken out by hand
     const page = getPlanningPage(ctx, '2026-W45');
     // D-112: sorted by level; the due Inbox task and the idle month project are listed.
     expect(page.alerts.map((a) => [a.code, a.level])).toEqual([

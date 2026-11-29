@@ -5,13 +5,14 @@ import { assertFound, DomainError } from '../errors.ts';
 import { availableTaskIds } from '../rules/availability.ts';
 import { assertNoCycle } from '../rules/graph.ts';
 import { ageable, ageSince, inboxAge } from '../rules/inbox-age.ts';
+import { allTasksDone } from '../rules/projects.ts';
 import { checkRecurrenceRule, nextOccurrence } from '../rules/recurrence.ts';
 import { checkTaskDuration } from '../rules/tasks.ts';
 import type { TaskCreate, TaskPatch } from '../schemas.ts';
 import { getSettings } from '../settings.ts';
 import { addDays, currentWeek, parisDate, parisInstant } from '../time.ts';
 import { taskDependencies } from './dependencies.ts';
-import { addTaskToWeek } from './planning.ts';
+import { addTaskToWeek, planOnDeadline } from './planning.ts';
 import { assertActiveInvariant, getProjectRow } from './projects.ts';
 import { listDomains } from './referential.ts';
 import { ensureSouvenir } from './souvenir-core.ts';
@@ -184,6 +185,7 @@ export function createTask(ctx: Ctx, input: TaskCreate) {
     const after = getTaskRow(ctx, id);
     audit(ctx, 'task', id, 'create', null, after);
     if (isoWeek) addTaskToWeek(ctx, isoWeek, id); // H-11: created and planned together, or not at all
+    planOnDeadline(ctx, id); // D-186
     return getTask(ctx, id);
   });
 }
@@ -216,6 +218,7 @@ export function updateTask(ctx: Ctx, id: string, patch: TaskPatch) {
     touchProject(ctx, before.projectId);
     ensureSouvenir(ctx, id); // D-157: done and now flagged experience (or done through the status)
     audit(ctx, 'task', id, patch.status === 'cancelled' ? 'cancel' : 'update', before, getTaskRow(ctx, id));
+    if (patch.dueDate && patch.dueDate !== before.dueDate) planOnDeadline(ctx, id); // D-186
     return getTask(ctx, id);
   });
 }
@@ -228,7 +231,7 @@ export function completeTask(
 ) {
   return tx(ctx, () => {
     const before = getTaskRow(ctx, id);
-    if (before.status === 'done') return { task: getTask(ctx, id), next: null };
+    if (before.status === 'done') return { task: getTask(ctx, id), next: null, finishProject: null };
     if (before.status === 'cancelled')
       throw new DomainError('TASK_CANCELLED', 'Tâche annulée : réactive-la d’abord.');
     ctx.db
@@ -280,8 +283,17 @@ export function completeTask(
         });
       }
     }
-    return { task: getTask(ctx, id), next };
+    return { task: getTask(ctx, id), next, finishProject: finishProjectAsk(ctx, before.projectId) };
   });
+}
+
+/** D-187: the project whose last task was just checked, to ask « Terminer le projet ? » (never finished alone). */
+function finishProjectAsk(ctx: Ctx, projectId: string | null) {
+  if (!projectId) return null;
+  const p = getProjectRow(ctx, projectId);
+  if (!['ready', 'active', 'paused'].includes(p.status)) return null;
+  const tasks = ctx.db.select({ status: task.status }).from(task).where(eq(task.projectId, projectId)).all();
+  return allTasksDone(tasks) ? { id: p.id, title: p.title } : null;
 }
 
 /**

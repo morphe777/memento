@@ -32,7 +32,7 @@ export function CaptureSheet({
   const dl = useDomainLookup();
   const me = useMe();
   const month = me.data?.today.slice(0, 7);
-  const [target, setTarget] = useState<Target>(isoWeek ? 'week' : 'inbox');
+  const [target, setTarget] = useState<Target>('inbox'); // D-189: the Inbox by default, the week on demand
   const [title, setTitle] = useState('');
   const [duration, setDuration] = useState('15');
   const [domainId, setDomainId] = useState('');
@@ -50,7 +50,10 @@ export function CaptureSheet({
     enabled: open && pickProject,
   });
   useEffect(() => {
-    if (open) setTimeout(() => input.current?.focus(), 50);
+    if (open) {
+      setTarget('inbox'); // D-189: each opening starts on the Inbox
+      setTimeout(() => input.current?.focus(), 50);
+    }
   }, [open]);
   const reset = () => {
     setTitle('');
@@ -113,8 +116,8 @@ export function CaptureSheet({
               onUnplanned?.();
             }}
             options={[
-              { value: 'week', label: 'Plan' },
               { value: 'inbox', label: 'Inbox' },
+              { value: 'week', label: 'Plan' },
               ...(onUnplanned ? [{ value: 'done' as const, label: 'Hors plan' }] : []),
             ]}
           />

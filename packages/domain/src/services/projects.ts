@@ -4,6 +4,7 @@ import { audit, type Ctx, ctxNow, ctxNowIso, newId, tx } from '../context.ts';
 import { assertFound, DomainError } from '../errors.ts';
 import { topoOrder, waitingOnIds } from '../rules/plan.ts';
 import {
+  allProjectsDone,
   assertCompletion,
   assertStatusTransition,
   GAP_LABELS,
@@ -408,8 +409,25 @@ export function completeProject(ctx: Ctx, id: string, success?: unknown) {
     audit(ctx, 'project', id, 'complete', before, after);
     refreshObjectiveProgress(ctx, after.objectiveId);
     const next = renewProject(ctx, id); // D-62: a recurring project starts again for the next period
-    return { ...after, nextOccurrenceId: next?.id ?? null };
+    return {
+      ...after,
+      nextOccurrenceId: next?.id ?? null,
+      closeObjective: closeObjectiveAsk(ctx, after.objectiveId),
+    };
   });
+}
+
+/** D-187: the open objective whose last project was just finished, to ask « Clore l'objectif ? ». */
+function closeObjectiveAsk(ctx: Ctx, objectiveId: string | null) {
+  if (!objectiveId) return null;
+  const o = ctx.db.select().from(objective).where(eq(objective.id, objectiveId)).get();
+  if (!o || (o.status !== 'active' && o.status !== 'paused')) return null;
+  const projects = ctx.db
+    .select({ status: project.status })
+    .from(project)
+    .where(eq(project.objectiveId, objectiveId))
+    .all();
+  return allProjectsDone(projects) ? { id: o.id, title: o.title } : null;
 }
 
 /**

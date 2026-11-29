@@ -1,4 +1,5 @@
 // AppShell (sidebar on PC / iPad, bottom tabs on iPhone), Breadcrumb, SearchPalette (Cmd+K), Toasts.
+
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate, useRouterState } from '@tanstack/react-router';
 import { createContext, Fragment, type ReactNode, useContext, useEffect, useRef, useState } from 'react';
@@ -17,6 +18,8 @@ import {
 import type { Project, SearchResult } from '../lib/types.ts';
 import { NewDot, NotifyBell, useNotifications } from '../pages/notifications.tsx';
 import { CaptureSheet, PlusIcon } from './capture.tsx';
+import { ContextMenuHost } from './context-menu.tsx';
+import { FinishPrompt } from './finish.tsx';
 import { openTask, TaskPeekHost } from './tasks.tsx';
 import { DomainDot, Panel } from './ui.tsx';
 
@@ -261,17 +264,27 @@ export function AppShell({ children }: { children: ReactNode }) {
             onClick={() => setFabMenu(false)}
           />
           <div
-            className="fixed z-30 flex flex-col items-end gap-2"
+            className="fixed z-30 flex flex-col items-end gap-3"
             role="menu"
-            style={{ right: 16, bottom: 'calc(var(--tabs-h) + 76px)' }}
+            style={{ right: 16, bottom: 'calc(var(--tabs-h) + 80px)' }}
           >
+            {/* D-189: big targets for the fingers. */}
             {fab.choices.map((c) => (
               <button
                 key={c.label}
                 type="button"
                 role="menuitem"
                 className="btn shadow-lg"
-                style={{ background: 'var(--surface)' }}
+                style={{
+                  background: 'var(--surface)',
+                  minHeight: 56,
+                  minWidth: 180,
+                  padding: '0 22px',
+                  fontSize: 17,
+                  fontWeight: 600,
+                  justifyContent: 'center',
+                  borderRadius: 14,
+                }}
                 onClick={() => {
                   setFabMenu(false);
                   c.run();
@@ -296,6 +309,8 @@ export function AppShell({ children }: { children: ReactNode }) {
       <CaptureSheet open={captureOpen} onClose={() => setCaptureOpen(false)} />
       <SearchPalette open={searchOpen} onClose={() => setSearchOpen(false)} />
       <TaskPeekHost />
+      <FinishPrompt />
+      <ContextMenuHost />
       <Toasts />
     </div>
   );

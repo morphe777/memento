@@ -18,7 +18,7 @@ import {
 } from '../rules/engine.ts';
 import { ageSince } from '../rules/inbox-age.ts';
 import { waitingOnIds } from '../rules/plan.ts';
-import { budgetMinutes, budgetStatus } from '../rules/tasks.ts';
+import { budgetMinutes, budgetStatus, deadlineWeek } from '../rules/tasks.ts';
 import { getSettings } from '../settings.ts';
 import {
   addDays,
@@ -415,6 +415,43 @@ export function addTaskToWeek(ctx: Ctx, isoWeek: string, taskId: string) {
     if (items.some((i) => i.taskId === taskId)) return;
     setWeekItems(ctx, isoWeek, [...items, { taskId, kind: 'week' }]);
   });
+}
+
+/**
+ * D-186: a task to do that gets a deadline goes into « Semaine » of its deadline's week (the current one when the
+ * deadline is past), the plan being created if needed. Left as it is: a task already in a plan of this week or a
+ * week ahead, an envie (D-178), a task that cannot be chosen (project neither ready nor of the month, waiting for
+ * the previous task: the « à deadline hors de la semaine » alert stays).
+ */
+export function planOnDeadline(ctx: Ctx, taskId: string) {
+  const t = ctx.db.select().from(task).where(eq(task.id, taskId)).get();
+  if (t?.status !== 'todo' || !t.dueDate || (t.isExperience && !t.projectId)) return;
+  const today = parisDate(ctxNow(ctx));
+  const current = isoWeekOf(today);
+  const planned = ctx.db
+    .select({ id: weekPlanItem.id })
+    .from(weekPlanItem)
+    .innerJoin(weekPlan, eq(weekPlan.id, weekPlanItem.weekPlanId))
+    .where(and(eq(weekPlanItem.taskId, taskId), gte(weekPlan.isoWeek, current)))
+    .get();
+  if (planned) return;
+  const isoWeek = deadlineWeek(t.dueDate, today);
+  if (t.projectId) {
+    const p = ctx.db.select().from(project).where(eq(project.id, t.projectId)).get()!;
+    if (!isPlannableProject(p.status)) return;
+    const plan = getPlanRow(ctx, isoWeek);
+    const chosen = new Set([...(plan ? planItems(ctx, plan.id).map((i) => i.taskId) : []), taskId]);
+    const siblings = ctx.db.select().from(task).where(eq(task.projectId, p.id)).all();
+    const ahead = plannedAhead(ctx, isoWeek);
+    if (!availableTaskIds(siblings, p.sequenceMode, chosen, taskDependencies(ctx), ahead).has(taskId)) return;
+  }
+  addTaskToWeek(ctx, isoWeek, taskId);
+  // Placed by the rule, not by me: a new proposal replaces it like the engine's other lines.
+  ctx.db
+    .update(weekPlanItem)
+    .set({ source: 'engine' })
+    .where(and(eq(weekPlanItem.weekPlanId, getPlanRow(ctx, isoWeek)!.id), eq(weekPlanItem.taskId, taskId)))
+    .run();
 }
 
 /** PUT /week-plans/{week}/items: full selection. Validates RB-06 availability for newly chosen tasks. */

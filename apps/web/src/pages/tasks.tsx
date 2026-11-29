@@ -244,6 +244,7 @@ function BoardCard({
   const dl = useDomainLookup();
   return (
     <div
+      data-ctx-task={t.id}
       ref={setNodeRef}
       {...attributes}
       {...listeners}
@@ -338,7 +339,12 @@ export function TaskTable({
         </thead>
         <tbody>
           {sorted.map((t) => (
-            <tr className="row-line" key={t.id} style={{ opacity: t.bucket === 'done' ? 0.55 : 1 }}>
+            <tr
+              data-ctx-task={t.id}
+              className="row-line"
+              key={t.id}
+              style={{ opacity: t.bucket === 'done' ? 0.55 : 1 }}
+            >
               <td className="py-2.5 px-3">
                 <span className="flex items-center gap-2">
                   <button
