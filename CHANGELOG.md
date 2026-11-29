@@ -16,6 +16,8 @@ sont dans [`docs/DECISIONS.md`](docs/DECISIONS.md).
   Dupliquer), sur ordinateur et iPad avec trackpad (D-190).
 - **Planifier › Mois** : repère « en cours » / « prochain » du mois ; objectifs du trimestre à la couleur de leur
   domaine, barre de la couleur de leur état (En cours en violet) (D-191).
+- **Ma semaine** : les tâches bonus montrent leur projet comme les autres (colonne sur ordinateur, lien sous le
+  titre sur iPhone).
 
 ## 1.5.2 — 2026-11
 
