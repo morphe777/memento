@@ -963,6 +963,7 @@ function SortablePath({
   const [open, setOpen] = useState(false);
   return (
     <div
+      data-ctx-project={p.id}
       ref={setNodeRef}
       className="row-wrap"
       style={{ transform: CSS.Transform.toString(transform), transition, position: 'relative' }}
@@ -1275,6 +1276,7 @@ export function DomainPage({ id }: { id: string }) {
   const related = list.filter((p) => p.domainIds[0] !== id).sort(byStatus);
   const row = (p: Project, rel?: boolean) => (
     <Link
+      data-ctx-project={p.id}
       key={p.id}
       to="/projets/$id"
       params={{ id: p.id }}
@@ -1417,6 +1419,7 @@ function MapObjective({
         <ol className="m-0 p-0 list-none flex flex-col" style={{ borderTop: '1px solid var(--divider)' }}>
           {o.path.map((p, i) => (
             <li
+              data-ctx-project={p.id}
               key={p.id}
               className="flex items-center gap-2 text-[13px]"
               style={{

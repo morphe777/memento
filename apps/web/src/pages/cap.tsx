@@ -120,7 +120,11 @@ function MetaHead({ meta }: { meta: NonNullable<Cap['groups'][number]['meta']> }
 function ProjectLine({ p }: { p: Cap['outsideProjects'][number] }) {
   const dl = useDomainLookup();
   return (
-    <div className="flex gap-2.5 items-start" style={{ opacity: p.status === 'done' ? 0.55 : 1 }}>
+    <div
+      data-ctx-project={p.id}
+      className="flex gap-2.5 items-start"
+      style={{ opacity: p.status === 'done' ? 0.55 : 1 }}
+    >
       <span className="dot" style={{ background: dl.color(p.domainId), marginTop: 9 }} />
       <div className="flex-1 min-w-0 flex flex-col gap-0.5">
         {p.motive.trim() && <Motive kind="project" id={p.id} value={p.motive} size={17} />}

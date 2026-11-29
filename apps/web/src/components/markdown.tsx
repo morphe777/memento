@@ -2,7 +2,7 @@
 // H-02: an image is shown as a link, never loaded: a description (written by the AI too) cannot make the browser
 // call another server. The CSP (img-src 'self' data:) blocks it as well.
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { type MouseEvent, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { ApiError, get, post } from '../lib/api.ts';
@@ -47,6 +47,8 @@ const LINE_PX = 24; // .md line-height (15px × 1.6)
 /**
  * Description shown in full width under a title: rendered Markdown folded to `lines` lines, « Afficher plus »
  * when longer, and a pencil to edit it in place (Écrire / Aperçu).
+ * D-188: a click on the text unfolds / folds it (page of a project, objective…); with `editOnClick` (inside the
+ * side panel) it edits it, like the pencil. A link stays a link, a text selection is not a click.
  */
 export function DescriptionBlock({
   text,
@@ -55,6 +57,7 @@ export function DescriptionBlock({
   saving,
   emptyLabel = 'Pas encore de description.',
   ai,
+  editOnClick = false,
 }: {
   text: string;
   lines?: number;
@@ -63,6 +66,8 @@ export function DescriptionBlock({
   emptyLabel?: string;
   /** D-68: the item, for « Rédiger avec l'IA » in the editor. */
   ai?: AiDescribeRequest;
+  /** D-188: inside the side panel, a click on the text edits it. */
+  editOnClick?: boolean;
 }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(text);
@@ -152,6 +157,17 @@ export function DescriptionBlock({
       </div>
     );
 
+  const edit = () => {
+    setMode('write');
+    setEditing(true);
+  };
+  const clickable = editOnClick || overflows;
+  const onTextClick = (e: MouseEvent) => {
+    if ((e.target as HTMLElement).closest('a, button, input')) return;
+    if (window.getSelection()?.toString()) return;
+    if (editOnClick) edit();
+    else if (overflows) setExpanded((v) => !v);
+  };
   return (
     <div className="card relative" style={{ padding: '14px 52px 14px 18px' }}>
       <button
@@ -160,10 +176,7 @@ export function DescriptionBlock({
         style={{ top: 8, right: 8 }}
         aria-label="Modifier la description"
         title="Modifier la description"
-        onClick={() => {
-          setMode('write');
-          setEditing(true);
-        }}
+        onClick={edit}
       >
         <PencilIcon />
       </button>
@@ -171,7 +184,10 @@ export function DescriptionBlock({
         <>
           <div
             ref={body}
+            onClick={onTextClick}
+            title={editOnClick ? 'Cliquer pour modifier' : undefined}
             style={{
+              cursor: clickable ? 'pointer' : undefined,
               maxHeight: expanded ? undefined : maxHeight,
               overflow: 'hidden',
               maskImage: !expanded && overflows ? 'linear-gradient(#000 60%, transparent)' : undefined,
@@ -191,6 +207,15 @@ export function DescriptionBlock({
             </button>
           )}
         </>
+      ) : editOnClick ? (
+        <button
+          type="button"
+          className="border-0 bg-transparent p-0 text-left text-[14px] cursor-pointer w-full"
+          style={{ color: 'var(--text-faint)' }}
+          onClick={edit}
+        >
+          {emptyLabel}
+        </button>
       ) : (
         <span className="text-[14px]" style={{ color: 'var(--text-faint)' }}>
           {emptyLabel}

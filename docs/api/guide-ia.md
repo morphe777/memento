@@ -103,6 +103,14 @@ ce qui y entre et ce qui n'y entre pas. Choisis ensuite les groupes (`GET /group
   place de l'utilisateur sans le lui demander.
 - Cocher : `POST /tasks/{id}/complete` (une tâche Inbox récurrente crée sa prochaine occurrence) ; décocher :
   `/uncomplete`. Annuler sans supprimer : `PATCH { status: "cancelled" }`.
+- Tout est fait (D-187) : la réponse de `/tasks/{id}/complete` porte `finishProject: { id, title }` quand c'était la
+  dernière tâche à faire d'un projet ouvert (sinon `null`) ; celle de `/projects/{id}/complete` porte
+  `closeObjective: { id, title }` quand c'était le dernier projet de l'objectif. Rien n'est terminé ni clos seul :
+  **demander à l'utilisateur** avant `complete_project` ou `update_objective { status }`.
+- Deadline → plan (D-186) : une tâche à faire qui reçoit une deadline (création ou `PATCH dueDate`) entre dans
+  « Semaine » du plan de la semaine de sa deadline (la semaine en cours si elle est passée), plan créé au besoin ;
+  sauf si elle est déjà prévue (cette semaine ou une suivante), si c'est une envie, ou si elle attend une tâche
+  précédente.
 - Date de fin d'une tâche faite (D-152) : `PATCH /tasks/{id} { doneAt: "AAAA-MM-JJTHH:MM" }` (heure de Paris, jamais
   dans l'avenir). Comme si elle avait été cochée à ce moment : la trace « hors planification » suit la semaine ; les
   rapports déjà figés ne changent pas.

@@ -69,6 +69,7 @@ function ProjectLine({ p, muted, accent }: { p: Project; muted?: boolean; accent
   const phone = useIsPhone();
   return (
     <Link
+      data-ctx-project={p.id}
       to="/projets/$id"
       params={{ id: p.id }}
       className="row-line flex items-center gap-3 hover:no-underline"
@@ -376,7 +377,7 @@ function ProjectTable({ projects }: { projects: Project[] }) {
         </thead>
         <tbody>
           {sorted.map((p) => (
-            <tr className="row-line" key={p.id}>
+            <tr data-ctx-project={p.id} className="row-line" key={p.id}>
               <td className="py-2.5 px-3">
                 <Link to="/projets/$id" params={{ id: p.id }} className="font-medium">
                   {p.title}
@@ -517,6 +518,7 @@ function KanbanCard({ p }: { p: Project }) {
   const dl = useDomainLookup();
   return (
     <div
+      data-ctx-project={p.id}
       ref={setNodeRef}
       {...attributes}
       {...listeners}
@@ -1551,7 +1553,7 @@ export function IdeasPage() {
           </thead>
           <tbody>
             {rows.map((p) => (
-              <tr className="row-line" key={p.id}>
+              <tr data-ctx-project={p.id} className="row-line" key={p.id}>
                 <td className="py-2.5 px-3">
                   <Link to="/projets/$id" params={{ id: p.id }} className="font-medium">
                     {p.title}

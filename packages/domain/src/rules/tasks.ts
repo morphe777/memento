@@ -1,4 +1,5 @@
 import { DomainError } from '../errors.ts';
+import { isoWeekOf } from '../time.ts';
 
 export const ALLOWED_DURATIONS = [5, 15, 30, 60, 120] as const;
 export type TaskDuration = (typeof ALLOWED_DURATIONS)[number];
@@ -38,4 +39,12 @@ export function taskBucket(t: { status: string; inPlan: boolean; locked: boolean
   if (t.inPlan) return 'week';
   if (t.locked) return 'waiting';
   return 'todo';
+}
+
+/**
+ * D-186: the week a task with a deadline is planned in: the week of its deadline, the current week when the
+ * deadline is already past (`today` = Paris day).
+ */
+export function deadlineWeek(dueDate: string, today: string): string {
+  return isoWeekOf(dueDate < today ? today : dueDate);
 }

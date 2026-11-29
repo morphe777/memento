@@ -450,7 +450,7 @@ export function buildServer(call: Call, canWrite = true) {
   );
   tool(
     'complete_project',
-    'Termine un projet réussi (critère de succès atteint). Un projet qui ne l’atteindra pas s’abandonne (update_project status « abandoned ») : ses tâches faites restent faites (D-140).',
+    'Termine un projet réussi (critère de succès atteint). Un projet qui ne l’atteindra pas s’abandonne (update_project status « abandoned ») : ses tâches faites restent faites (D-140). closeObjective non nul = dernier projet de l’objectif : demander s’il faut le clore (D-187).',
     { id: S.uuid },
     (a) => call('POST', p`/projects/${a.id}/complete`, {}),
   );
@@ -597,7 +597,7 @@ export function buildServer(call: Call, canWrite = true) {
   );
   tool(
     'complete_task',
-    'Coche une tâche (une tâche Inbox récurrente crée sa prochaine occurrence). actualMin : temps réellement passé en minutes, si différent de l’estimation. Une tâche qui n’était prévue ni cette semaine ni la précédente est tracée « hors planification » (D-99).',
+    'Coche une tâche (une tâche Inbox récurrente crée sa prochaine occurrence). actualMin : temps réellement passé en minutes, si différent de l’estimation. Une tâche qui n’était prévue ni cette semaine ni la précédente est tracée « hors planification » (D-99). finishProject non nul = c’était la dernière tâche du projet : demander à l’utilisateur s’il faut le terminer (D-187).',
     { id: S.uuid, actualMin: z.number().int().min(1).max(6000).optional() },
     (a) => call('POST', p`/tasks/${a.id}/complete`, a.actualMin ? { actualMin: a.actualMin } : undefined),
   );

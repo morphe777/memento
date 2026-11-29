@@ -147,3 +147,14 @@ export function objectiveProgressPct(projects: { status: string }[]): number {
   if (!path.length) return 0;
   return Math.round((path.filter((p) => p.status === 'done').length / path.length) * 100);
 }
+
+/** D-187: every task of a project is done (cancelled ones aside), and at least one: time to ask to finish it. */
+export function allTasksDone(tasks: { status: string }[]): boolean {
+  const live = tasks.filter((t) => t.status !== 'cancelled');
+  return live.length > 0 && live.every((t) => t.status === 'done');
+}
+
+/** D-187: every project on an objective's path is done (same path as its progress, D-05): ask to close it. */
+export function allProjectsDone(projects: { status: string }[]): boolean {
+  return objectiveProgressPct(projects) === 100;
+}

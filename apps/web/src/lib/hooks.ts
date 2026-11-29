@@ -31,10 +31,41 @@ export function useAction<TArgs, TRes>(
       qc.invalidateQueries();
       if (opts.toast) toast(opts.toast);
       opts.onSuccess?.(r);
+      askFinish(r);
     },
     onError: (e) => toast(e instanceof ApiError ? e.message : 'Erreur', 'error'),
   });
 }
+
+// ---------- D-187: everything done → « Terminer le projet ? » / « Clore l'objectif ? » ----------
+export type FinishAsk = { kind: 'project' | 'objective'; id: string; title: string };
+let finishAsk: FinishAsk | null = null;
+const finishListeners = new Set<() => void>();
+/** Any action whose answer carries `finishProject` (last task checked) or `closeObjective` (last project done). */
+export function askFinish(r: unknown) {
+  const x = r as {
+    finishProject?: Omit<FinishAsk, 'kind'> | null;
+    closeObjective?: Omit<FinishAsk, 'kind'> | null;
+  };
+  const next = x?.finishProject
+    ? { kind: 'project' as const, ...x.finishProject }
+    : x?.closeObjective
+      ? { kind: 'objective' as const, ...x.closeObjective }
+      : null;
+  if (next) setFinishAsk(next);
+}
+export function setFinishAsk(next: FinishAsk | null) {
+  finishAsk = next;
+  for (const l of finishListeners) l();
+}
+export const useFinishAsk = () =>
+  useSyncExternalStore(
+    (cb) => {
+      finishListeners.add(cb);
+      return () => finishListeners.delete(cb);
+    },
+    () => finishAsk,
+  );
 
 // ---------- Theme (NF-06): auto follows the system, light/dark force ----------
 const media = typeof window !== 'undefined' ? window.matchMedia('(prefers-color-scheme: dark)') : null;

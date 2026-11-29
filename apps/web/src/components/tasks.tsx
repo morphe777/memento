@@ -300,6 +300,7 @@ export function TaskList({
           <SortableRow key={t.id} id={t.id} disabled={t.status === 'done'}>
             {(handle) => (
               <div
+                data-ctx-task={t.id}
                 className="row-line flex gap-3 items-start"
                 style={{
                   padding: '12px 16px 12px 6px',
@@ -692,6 +693,7 @@ function TaskForm({ t, onClose }: { t: TaskDetail; onClose: () => void }) {
         text={t.description}
         ai={{ kind: 'task', id: t.id }}
         lines={8}
+        editOnClick
         saving={saveDescription.isPending}
         onSave={(text, done) => saveDescription.mutate(text, { onSuccess: done })}
       />
