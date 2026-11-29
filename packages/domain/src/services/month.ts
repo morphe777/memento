@@ -4,6 +4,7 @@ import { and, asc, eq, gte, inArray, isNull, lte, schema } from '@memento/db';
 import { type Ctx, ctxNow } from '../context.ts';
 import { DomainError } from '../errors.ts';
 import { FOCUS_ORDER, objectiveFocus } from '../rules/objectives.ts';
+import { dominantDomain } from '../rules/projects.ts';
 import { getSettings } from '../settings.ts';
 import {
   addDays,
@@ -19,7 +20,7 @@ import {
 import { doneBetween } from './done.ts';
 import { serializeProjects } from './projects.ts';
 
-const { project, objective, task, weekPlan, domain } = schema;
+const { project, objective, task, weekPlan, domain, metaObjective } = schema;
 
 /** Capacity of a period: each ISO week's budget (adjusted plan or default), prorated by its days in the period. */
 export function capacityBetween(ctx: Ctx, first: string, last: string) {
@@ -160,6 +161,13 @@ export function getMonthPlanningPage(ctx: Ctx, month: string) {
       ).filter((p) => p.status !== 'idea' && p.status !== 'abandoned')
     : [];
   const from = today > first ? today : first;
+  const metaDomain = new Map(
+    ctx.db
+      .select({ id: metaObjective.id, domainId: metaObjective.primaryDomainId })
+      .from(metaObjective)
+      .all()
+      .map((m) => [m.id, m.domainId]),
+  );
   const objectiveRows = quarterObjectives
     .map((o) => {
       const path = pathProjects.filter((p) => p.objectiveId === o.id);
@@ -182,6 +190,8 @@ export function getMonthPlanningPage(ctx: Ctx, month: string) {
       return {
         id: o.id,
         title: o.title,
+        // D-191: same colour as on the Objectifs page (its path's domain, else its meta-objective's).
+        domainId: dominantDomain(path, ranks, metaDomain.get(o.metaObjectiveId ?? '') ?? null),
         deadline: o.deadline,
         daysLeft,
         criticality: o.criticality,

@@ -7,6 +7,7 @@ import {
   allProjectsDone,
   assertCompletion,
   assertStatusTransition,
+  dominantDomain,
   GAP_LABELS,
   type PromotionGap,
   promotionGaps,
@@ -639,14 +640,7 @@ export function getObjectivesMap(ctx: Ctx, f: { includeClosed?: boolean } = {}) 
       .map((d) => [d.id, d.priorityRank]),
   );
   /** Colour of an objective on the map: the domain most of its path serves (ties → higher priority). */
-  const dominant = (path: { domainIds: string[] }[]) => {
-    const count = new Map<string, number>();
-    for (const p of path) if (p.domainIds[0]) count.set(p.domainIds[0], (count.get(p.domainIds[0]) ?? 0) + 1);
-    return (
-      [...count].sort((a, b) => b[1] - a[1] || (ranks.get(a[0]) ?? 99) - (ranks.get(b[0]) ?? 99))[0]?.[0] ??
-      null
-    );
-  };
+  const dominant = (path: { domainIds: string[] }[]) => dominantDomain(path, ranks);
   const metas = ctx.db
     .select()
     .from(schema.metaObjective)

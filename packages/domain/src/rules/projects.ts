@@ -158,3 +158,20 @@ export function allTasksDone(tasks: { status: string }[]): boolean {
 export function allProjectsDone(projects: { status: string }[]): boolean {
   return objectiveProgressPct(projects) === 100;
 }
+
+/**
+ * Colour of an objective (Objectifs, Planifier › Mois, D-191): the primary domain most of its path serves (ties →
+ * higher priority), else `fallback` (the primary domain of its meta-objective).
+ */
+export function dominantDomain(
+  path: { domainIds: string[] }[],
+  ranks: Map<string, number>,
+  fallback: string | null = null,
+): string | null {
+  const count = new Map<string, number>();
+  for (const p of path) if (p.domainIds[0]) count.set(p.domainIds[0], (count.get(p.domainIds[0]) ?? 0) + 1);
+  return (
+    [...count].sort((a, b) => b[1] - a[1] || (ranks.get(a[0]) ?? 99) - (ranks.get(b[0]) ?? 99))[0]?.[0] ??
+    fallback
+  );
+}
