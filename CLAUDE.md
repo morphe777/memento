@@ -65,8 +65,11 @@ Le dépôt GitHub est **public**. Chaque changement passe ces règles.
 **Version et livraison**
 - Commits locaux en anglais, fichiers ajoutés un par un, messages factuels.
 - **Process (29/11/2026)** :
-  1. **Fin d'un dev** : le publier en DEV (`pnpm build` puis redémarrer l'API sur 4500, et le worker / MCP si leur
-     code a changé), vérifier que le serveur de dev répond, puis me dire que je peux vérifier.
+  1. **Fin d'un dev** : passer à la version suivante (tous les `package.json` et `docker-compose.yml`, si ce n'est
+     pas déjà fait depuis la dernière prod) : l'interface l'affiche (« Mémento vX.Y.Z », lue au démarrage de l'API),
+     je distingue ainsi dev et prod. Puis le publier en DEV (`pnpm build` puis redémarrer l'API sur 4500, et le
+     worker / MCP si leur code a changé), vérifier que le serveur de dev répond et affiche la nouvelle version,
+     puis me dire que je peux vérifier.
   2. **« Go en prod »** = tout faire sans redemander : doc à jour (DECISIONS, guide IA, CHANGELOG), version,
      vérifications de version, commit, push GitHub, tag, image Docker construite et poussée
      (`./install/build-and-push.sh`). Je fais seulement la dernière action sur l'hôte Docker (pull + redémarrage) :
