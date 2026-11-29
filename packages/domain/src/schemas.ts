@@ -114,6 +114,8 @@ export const objectivePlaceBody = z.object({
 export const monthKey = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
 /** D-42: choose (month) or drop (null) a project for a month: Planifier › Mois. */
 export const projectMonthBody = z.object({ month: monthKey.nullable() });
+/** D-192: extend a project of the current month to the next one (on), or not any more (off). */
+export const projectExtendBody = z.object({ on: z.boolean() });
 export const duration = z.union([z.literal(5), z.literal(15), z.literal(30), z.literal(60), z.literal(120)]);
 const taskFields = {
   title,

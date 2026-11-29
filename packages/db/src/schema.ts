@@ -112,6 +112,7 @@ export const project = sqliteTable(
     dueDate: text('due_date'),
     monthFlag: text('month_flag'), // YYYY-MM
     previousMonthFlag: text('previous_month_flag'),
+    extendNextMonth: integer('extend_next_month', { mode: 'boolean' }).notNull().default(false), // D-192
     // D-53: project-level importance, independent of the domain weight (× 0.5 / 1 / 1.5 on V).
     importance: text('importance', { enum: ['low', 'normal', 'high'] })
       .notNull()

@@ -3,6 +3,13 @@
 Format : une entrée par version publiée (tag `vX.Y.Z`, image `morphe777/memento:X.Y.Z`). Les décisions détaillées
 sont dans [`docs/DECISIONS.md`](docs/DECISIONS.md).
 
+## 1.7.0 — 2026-11
+
+- **Prolonger un projet au mois prochain** : un projet du mois pas fini continue le mois suivant sans quitter le mois
+  en cours (page du projet, clic droit, Planifier › Mois suivant). Le 1er du mois il reste actif au lieu de redevenir
+  « prêt » (D-192). Migration : colonne `project.extend_next_month`.
+- **Clic droit** : « Supprimer… » sur une tâche ou un projet, avec confirmation (D-193).
+
 ## 1.6.0 — 2026-11
 
 - **Deadline → plan** : une tâche qui reçoit une deadline entre dans « Semaine » du plan de sa semaine (créé au

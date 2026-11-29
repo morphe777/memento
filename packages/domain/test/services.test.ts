@@ -226,14 +226,14 @@ describe('L1 référentiel', () => {
     expect(setProjectMonth(ctx, next.id, '2026-11')).toMatchObject({ status: 'ready', monthFlag: '2026-11' });
     expect(errCode(() => setProjectMonth(ctx, next.id, '2026-09'))).toBe('MONTH_IN_PAST');
     ctx.setNow('2026-11-01T08:00:00.000Z');
-    expect(rollMonth(ctx, '2026-11')).toEqual({ backToReady: 1, activated: 1, missed: 0 });
+    expect(rollMonth(ctx, '2026-11')).toEqual({ backToReady: 1, activated: 1, extended: 0, missed: 0 });
     expect(getProject(ctx, project.id)).toMatchObject({
       status: 'ready',
       monthFlag: null,
       previousMonthFlag: '2026-10',
     });
     expect(getProject(ctx, next.id).status).toBe('active');
-    expect(rollMonth(ctx, '2026-11')).toEqual({ backToReady: 0, activated: 0, missed: 0 });
+    expect(rollMonth(ctx, '2026-11')).toEqual({ backToReady: 0, activated: 0, extended: 0, missed: 0 });
     expect(setProjectMonth(ctx, next.id, null).status).toBe('ready');
   });
 
@@ -716,7 +716,11 @@ describe('D-43 Planifier le mois', () => {
     // November 2026: W44 (1 day), W45–W48 (7 days each), W49 (1 day, Monday 30) → 30 days × 6 h / 7.
     expect(page.budget.capacityMin).toBe(Math.round(360 / 7) * 2 + 360 * 4);
     expect(page.chosen).toEqual([]);
-    expect(page.candidates.map((c) => c.title)).toEqual(['Combles']);
+    // D-192: the project of the current month is offered first, to be extended.
+    expect(page.candidates.map((c) => [c.title, c.running])).toEqual([
+      ['Cuisine', true],
+      ['Combles', false],
+    ]);
     expect(page.budget.inboxReserveMin).toBe(30);
     expect(page.alerts.map((a) => a.code)).toContain('OBJECTIVE_EMPTY');
     // D-108: the objective is guided (3 h left on its path → presque fini) and its alert is levelled.

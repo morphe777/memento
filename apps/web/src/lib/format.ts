@@ -36,6 +36,11 @@ export function fmtDateTime(iso: string) {
 }
 export const weekNumber = (isoWeek: string) => Number(isoWeek.slice(6));
 /** « novembre » for 2026-11. */
+/** D-192: the month after `m` (AAAA-MM). */
+export const nextMonthKey = (m: string) => {
+  const [y, mo] = [Number(m.slice(0, 4)), Number(m.slice(5, 7))];
+  return mo === 12 ? `${y + 1}-01` : `${y}-${String(mo + 1).padStart(2, '0')}`;
+};
 export const fmtMonthName = (m: string) =>
   new Date(`${m}-15T12:00:00Z`).toLocaleDateString('fr-FR', { month: 'long', timeZone: 'UTC' });
 

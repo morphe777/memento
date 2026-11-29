@@ -1,0 +1,1 @@
+ALTER TABLE `project` ADD `extend_next_month` integer DEFAULT false NOT NULL;
