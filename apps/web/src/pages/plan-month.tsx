@@ -39,7 +39,47 @@ export function MonthPlanPage({ mois, tabs }: { mois?: string; tabs: React.React
   return <MonthPlan page={q.data} tabs={tabs} />;
 }
 
+/** D-191: discreet marker of the month being planned, like the week's (D-116). */
+function MonthTag({ month, current }: { month: string; current: string }) {
+  const n =
+    (Number(month.slice(0, 4)) - Number(current.slice(0, 4))) * 12 +
+    Number(month.slice(5, 7)) -
+    Number(current.slice(5, 7));
+  const label =
+    n === 0
+      ? 'en cours'
+      : n === 1
+        ? 'prochain'
+        : n > 1
+          ? `dans ${n} mois`
+          : n === -1
+            ? 'dernier'
+            : `il y a ${-n} mois`;
+  const tone =
+    n === 0
+      ? { color: 'var(--primary)', borderColor: 'var(--primary)' }
+      : n === 1
+        ? { color: 'var(--text-muted)', borderColor: 'var(--border)' }
+        : { color: 'var(--text-faint)', borderColor: 'transparent' };
+  return (
+    <span
+      className="flex-none text-[11px] font-medium normal-case"
+      style={{
+        ...tone,
+        border: '1px solid',
+        borderRadius: 999,
+        padding: '0 7px',
+        lineHeight: '18px',
+        letterSpacing: 0,
+      }}
+    >
+      {label}
+    </span>
+  );
+}
+
 function MonthPlan({ page, tabs }: { page: MonthPlanningPage; tabs: React.ReactNode }) {
+  const me = useMe();
   const navigate = useNavigate();
   const mixRows = useDomainRows(page.mix);
   const [gaps, setGaps] = useState<{ title: string; items: { code: string; label: string }[] } | null>(null);
@@ -74,6 +114,7 @@ function MonthPlan({ page, tabs }: { page: MonthPlanningPage; tabs: React.ReactN
                 ‹
               </button>
               {monthLabel(page.month)} · {page.quarter.replace('-', ' ')}
+              {me.data && <MonthTag month={page.month} current={me.data.today.slice(0, 7)} />}
               <button
                 type="button"
                 className="btn btn-sm btn-ghost px-1"
@@ -191,14 +232,25 @@ function MonthTime({ page }: { page: MonthPlanningPage }) {
 }
 
 type Focus = MonthPlanningPage['objectives'][number]['focus'];
-const FOCUS: Record<Focus, { label: string; color: string; bg: string }> = {
-  critical: { label: 'Critique', color: '#fff', bg: 'var(--status-red)' },
-  finish: { label: 'Presque fini', color: '#fff', bg: 'var(--status-green)' },
-  at_risk: { label: 'À risque', color: 'var(--text)', bg: 'var(--status-orange)' },
-  on_track: { label: 'En cours', color: 'var(--ok)', bg: 'transparent' },
-  can_wait: { label: 'Peut attendre', color: 'var(--text-faint)', bg: 'transparent' },
-  no_path: { label: 'Sans chemin', color: 'var(--text-faint)', bg: 'transparent' },
-  done: { label: 'Terminé', color: 'var(--ok)', bg: 'transparent' },
+/** D-191: the progress bar takes the colour of the tag (« En cours » in violet). */
+const FOCUS: Record<Focus, { label: string; color: string; bg: string; bar: string }> = {
+  critical: { label: 'Critique', color: '#fff', bg: 'var(--status-red)', bar: 'var(--status-red)' },
+  finish: { label: 'Presque fini', color: '#fff', bg: 'var(--status-green)', bar: 'var(--status-green)' },
+  at_risk: {
+    label: 'À risque',
+    color: 'var(--text)',
+    bg: 'var(--status-orange)',
+    bar: 'var(--status-orange)',
+  },
+  on_track: { label: 'En cours', color: 'var(--primary)', bg: 'transparent', bar: 'var(--primary)' },
+  can_wait: {
+    label: 'Peut attendre',
+    color: 'var(--text-faint)',
+    bg: 'transparent',
+    bar: 'var(--text-ghost)',
+  },
+  no_path: { label: 'Sans chemin', color: 'var(--text-faint)', bg: 'transparent', bar: 'var(--text-ghost)' },
+  done: { label: 'Terminé', color: 'var(--ok)', bg: 'transparent', bar: 'var(--ok)' },
 };
 
 const OBJECTIVES_HELP = (
@@ -233,6 +285,7 @@ const OBJECTIVES_HELP = (
 
 /** D-108: the quarter objectives sorted by where they stand, to choose what to focus on. */
 function QuarterObjectives({ page }: { page: MonthPlanningPage }) {
+  const dl = useDomainLookup();
   const rows = page.objectives;
   const first = rows.filter((o) => o.focus === 'critical' || o.focus === 'finish');
   const wait = rows.filter((o) => o.focus === 'can_wait');
@@ -268,14 +321,26 @@ function QuarterObjectives({ page }: { page: MonthPlanningPage }) {
       {rows.map((o) => {
         const f = FOCUS[o.focus];
         return (
-          <div key={o.id} className="flex flex-col gap-1.5">
+          <div
+            key={o.id}
+            className="flex flex-col gap-1.5"
+            style={{ borderLeft: `3px solid ${dl.color(o.domainId)}`, paddingLeft: 10 }}
+          >
             <div className="flex items-center gap-2 flex-wrap">
+              <span
+                className="dot flex-none"
+                style={{ background: dl.color(o.domainId) }}
+                title={dl.name(o.domainId)}
+              />
               <span
                 className="text-[11px] font-semibold flex-none"
                 style={{
                   color: f.color,
                   background: f.bg,
-                  border: f.bg === 'transparent' ? '1px solid var(--btn-border)' : 0,
+                  border:
+                    f.bg === 'transparent'
+                      ? `1px solid ${o.focus === 'on_track' ? 'var(--primary)' : 'var(--btn-border)'}`
+                      : 0,
                   borderRadius: 999,
                   padding: '1px 8px',
                 }}
@@ -304,7 +369,7 @@ function QuarterObjectives({ page }: { page: MonthPlanningPage }) {
                   style={{
                     height: 6,
                     width: `${o.workPct}%`,
-                    background: o.focus === 'finish' ? 'var(--status-green)' : 'var(--primary)',
+                    background: f.bar,
                   }}
                 />
               </div>
