@@ -293,10 +293,18 @@ function WeekDesktop({ ex }: { ex: Execution }) {
                   </button>
                   {view.showDetail && (
                     <span className="text-[12px]" style={{ color: 'var(--text-faint)' }}>
-                      {dl.name(b.domainId)} · <ProjectLink r={b} />
+                      {dl.name(b.domainId)}
                     </span>
                   )}
                 </div>
+                {/* Same project column as the week's tasks. */}
+                <span
+                  className="flex-none truncate text-[13px]"
+                  style={{ width: 'clamp(110px, 24%, 240px)', color: 'var(--text-muted)' }}
+                  title={b.projectTitle ?? 'Inbox'}
+                >
+                  <ProjectLink r={b} />
+                </span>
                 <span className="mono text-[12px] flex-none" style={{ color: 'var(--text-muted)' }}>
                   {fmtMin(b.durationMin)}
                 </span>
@@ -753,6 +761,21 @@ function WeekPhone({ ex }: { ex: Execution }) {
                 >
                   {b.title}
                 </button>
+                {/* Like the week's tasks (D-189): the project under the title opens it. */}
+                {b.projectId ? (
+                  <Link
+                    to="/projets/$id"
+                    params={{ id: b.projectId }}
+                    className="text-[13px] truncate"
+                    style={{ color: 'var(--text-muted)', padding: '2px 0' }}
+                  >
+                    {b.projectTitle}
+                  </Link>
+                ) : (
+                  <span className="text-[12px] truncate" style={{ color: 'var(--text-faint)' }}>
+                    Inbox
+                  </span>
+                )}
                 {view.showDetail && (
                   <span className="text-[12px]" style={{ color: 'var(--text-faint)' }}>
                     {dl.name(b.domainId)} · {fmtMin(b.durationMin)}
