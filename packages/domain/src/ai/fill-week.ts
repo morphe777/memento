@@ -18,17 +18,14 @@ export const FILL_MAX_ITEMS = 3;
 
 export const aiFillWeekBody = z.object({ isoWeek: z.string() });
 
-const OUTPUT = z.object({
-  summary: z.string(),
-  items: z.array(
-    z.object({
-      id: z.string(),
-      angle: z.enum(FILL_ANGLES),
-      reason: z.string(),
-      key: z.string().optional(),
-    }),
-  ),
-});
+// Sent to the AI: strict structured outputs need every field, the key null when none. Read back leniently.
+const shape = <T extends z.ZodType>(key: T) =>
+  z.object({
+    summary: z.string(),
+    items: z.array(z.object({ id: z.string(), angle: z.enum(FILL_ANGLES), reason: z.string(), key })),
+  });
+const SENT = shape(z.string().nullable());
+const OUTPUT = shape(z.string().nullish());
 const FORMAT =
   '{"summary": string, "items": [{"id": taskId, "angle": "month"|"balance"|"deadline"|"experience"|"momentum", "reason": string, "key": string}]}';
 const FORMAT_RULE =
@@ -70,7 +67,7 @@ export async function fillWeekWithAi(ctx: Ctx, isoWeek: string, llm: Llm): Promi
       plannedMix: page.mix,
       maxItems: FILL_MAX_ITEMS,
     })}`,
-    schema: z.toJSONSchema(OUTPUT) as Record<string, unknown>,
+    schema: z.toJSONSchema(SENT) as Record<string, unknown>,
   });
   const parsed = OUTPUT.safeParse(parseJsonObject(text));
   if (!parsed.success)

@@ -46,17 +46,22 @@ export const aiFillBody = z.object({
 });
 export type AiFillInput = z.input<typeof aiFillBody>;
 
-const OUTPUT = z.object({
-  titles: z.array(z.string()),
-  fields: z.object({
-    description: z.string().optional(),
-    smartIndicator: z.string().optional(),
-    smartTarget: z.string().optional(),
-    successCriterion: z.string().optional(),
-    motive: z.string().optional(),
-  }),
-  comment: z.string().optional(),
-});
+// Sent to the AI: strict structured outputs need every field, null when not proposed. Read back leniently (the
+// plain-JSON fallback and other providers may leave a field out).
+const shape = <T extends z.ZodType>(empty: T) =>
+  z.object({
+    titles: z.array(z.string()),
+    fields: z.object({
+      description: empty,
+      smartIndicator: empty,
+      smartTarget: empty,
+      successCriterion: empty,
+      motive: empty,
+    }),
+    comment: empty,
+  });
+const SENT = shape(z.string().nullable());
+const OUTPUT = shape(z.string().nullish());
 
 export async function fillWithAi(ctx: Ctx, raw: AiFillInput, llm: Llm) {
   const input = aiFillBody.parse(raw);
@@ -95,7 +100,7 @@ export async function fillWithAi(ctx: Ctx, raw: AiFillInput, llm: Llm) {
           ? `Propose seulement une nouvelle valeur du champ ${input.only} de ce ${LABEL[input.kind]}, différente de l'actuelle (titles vide).`
           : `Complète la fiche de ce ${LABEL[input.kind]}.`
     }\n\nDonnées (JSON) :\n${dataBlock(data)}`,
-    schema: z.toJSONSchema(OUTPUT) as Record<string, unknown>,
+    schema: z.toJSONSchema(SENT) as Record<string, unknown>,
   });
   const parsed = OUTPUT.safeParse(parseJsonObject(text));
   if (!parsed.success)
