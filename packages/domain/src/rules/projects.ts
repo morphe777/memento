@@ -160,8 +160,8 @@ export function allProjectsDone(projects: { status: string }[]): boolean {
 }
 
 /**
- * Colour of an objective (Objectifs, Planifier › Mois, D-191): the primary domain most of its path serves (ties →
- * higher priority), else `fallback` (the primary domain of its meta-objective).
+ * Colour of an objective (Objectifs): the primary domain most of its path serves (ties → higher priority), else
+ * `fallback`.
  */
 export function dominantDomain(
   path: { domainIds: string[] }[],

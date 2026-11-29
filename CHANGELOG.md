@@ -14,8 +14,8 @@ sont dans [`docs/DECISIONS.md`](docs/DECISIONS.md).
 - **iPhone** : grands boutons du +, « + Tâche » s'ouvre sur l'Inbox, nom du projet cliquable dans Ma semaine (D-189).
 - **Clic droit** sur une tâche (Terminer, Deadline, Semaine, Dupliquer) ou un projet (Terminer, Pause, Deadline,
   Dupliquer), sur ordinateur et iPad avec trackpad (D-190).
-- **Planifier › Mois** : repère « en cours » / « prochain » du mois ; objectifs du trimestre à la couleur de leur
-  domaine, barre de la couleur de leur état (En cours en violet) (D-191).
+- **Planifier › Mois** : repère « en cours » / « prochain » du mois ; barre des objectifs du trimestre à la couleur
+  de leur état (En cours en violet), code couleur dans le « i » (D-191).
 - **Ma semaine** : les tâches bonus montrent leur projet comme les autres (colonne sur ordinateur, lien sous le
   titre sur iPhone).
 
