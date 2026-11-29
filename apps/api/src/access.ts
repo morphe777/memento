@@ -70,6 +70,7 @@ export const TOKEN_ROUTES: Readonly<Record<string, TokenAccess>> = {
   'POST /api/v1/projects/:id/duplicate': 'write',
   'PUT /api/v1/projects/:id/groups': 'write',
   'POST /api/v1/projects/:id/month': 'write',
+  'POST /api/v1/projects/:id/extend': 'write',
   'POST /api/v1/projects/:id/promote': 'write',
   'POST /api/v1/projects/:id/replan': 'write',
   'POST /api/v1/projects/reorder': 'write',

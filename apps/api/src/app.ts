@@ -599,6 +599,11 @@ export async function buildApp(opts: AppOptions) {
         async (req) => D.setProjectMonth(ctx(req), req.params.id, req.body.month),
       );
       r.post(
+        '/projects/:id/extend',
+        { schema: { ...tag('Projets'), params: D.idParam, body: D.projectExtendBody } },
+        async (req) => D.extendProject(ctx(req), req.params.id, req.body.on),
+      );
+      r.post(
         '/projects/:id/complete',
         { schema: { ...tag('Projets'), params: D.idParam, body: D.projectCompleteBody } },
         async (req) => D.completeProject(ctx(req), req.params.id, req.body.success),

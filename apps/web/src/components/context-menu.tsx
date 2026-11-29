@@ -2,10 +2,11 @@
 // A row marks itself with `data-ctx-task` / `data-ctx-project` (its id); one listener for the whole app. A click
 // on the row still opens it. Shift + right click, a text field or a text selection keep the browser's menu.
 import { useEffect, useRef, useState } from 'react';
-import { get, patch, post, put } from '../lib/api.ts';
-import { fmtDateShort, parisLocal } from '../lib/format.ts';
-import { toast, useAction, useMe } from '../lib/hooks.ts';
+import { del, get, patch, post, put } from '../lib/api.ts';
+import { fmtDateShort, fmtMonthName, nextMonthKey, parisLocal } from '../lib/format.ts';
+import { toast, useAction, useLeaveDeleted, useMe } from '../lib/hooks.ts';
 import type { Project, Task } from '../lib/types.ts';
+import { ConfirmDialog } from './ui.tsx';
 
 type Target = { kind: 'task'; item: Task } | { kind: 'project'; item: Project };
 
@@ -47,17 +48,83 @@ export function ContextMenuHost() {
     document.addEventListener('contextmenu', onMenu);
     return () => document.removeEventListener('contextmenu', onMenu);
   }, []);
-  if (!at) return null;
-  return <Menu at={at} target={target} onClose={() => setAt(null)} />;
+  // « Supprimer… » closes the menu and asks first, like everywhere else (the menu never deletes in one click).
+  const [deleting, setDeleting] = useState<Target | null>(null);
+  return (
+    <>
+      {at && (
+        <Menu
+          at={at}
+          target={target}
+          onClose={() => setAt(null)}
+          onDelete={(t) => {
+            setAt(null);
+            setDeleting(t);
+          }}
+        />
+      )}
+      <DeleteDialog target={deleting} onClose={() => setDeleting(null)} />
+    </>
+  );
+}
+
+function DeleteDialog({ target, onClose }: { target: Target | null; onClose: () => void }) {
+  const leave = useLeaveDeleted();
+  const remove = useAction(
+    async (t: Target) => {
+      await del(t.kind === 'task' ? `/tasks/${t.item.id}` : `/projects/${t.item.id}`);
+      return t;
+    },
+    {
+      onSuccess: (t) => {
+        onClose();
+        toast(t.kind === 'task' ? 'Tâche supprimée.' : 'Projet supprimé.');
+        if (t.kind === 'project') leave(`/projets/${t.item.id}`, '/projets');
+      },
+    },
+  );
+  return (
+    <ConfirmDialog
+      open={!!target}
+      title={target?.kind === 'project' ? 'Supprimer le projet ?' : 'Supprimer la tâche ?'}
+      busy={remove.isPending}
+      onClose={onClose}
+      onConfirm={() => target && remove.mutate(target)}
+    >
+      {target?.kind === 'project' ? (
+        <>
+          <p className="m-0">
+            « {target.item.title} » et ses {target.item.taskStats.todo + target.item.taskStats.done} tâche(s)
+            seront supprimés définitivement. Les rapports déjà générés ne changent pas.
+          </p>
+          <p className="m-0 text-[13px]" style={{ color: 'var(--text-muted)' }}>
+            Pour garder une trace, préfère « Abandonner ».
+          </p>
+        </>
+      ) : (
+        <>
+          <p className="m-0">
+            « {target?.item.title} » sera supprimée définitivement, avec ses prérequis et ses ressources. Les
+            rapports déjà générés ne changent pas.
+          </p>
+          <p className="m-0 text-[13px]" style={{ color: 'var(--text-muted)' }}>
+            Pour garder une trace sans la faire, préfère « Annuler la tâche ».
+          </p>
+        </>
+      )}
+    </ConfirmDialog>
+  );
 }
 
 function Menu({
   at,
   target,
   onClose,
+  onDelete,
 }: {
   at: { x: number; y: number };
   target: Target | null;
+  onDelete: (t: Target) => void;
   onClose: () => void;
 }) {
   const box = useRef<HTMLDivElement>(null);
@@ -111,6 +178,20 @@ function Menu({
         <TaskItems t={target.item} onClose={onClose} />
       ) : (
         <ProjectItems p={target.item} onClose={onClose} />
+      )}
+      {target && (
+        <>
+          <span aria-hidden style={{ borderTop: '1px solid var(--divider)', margin: '4px 0' }} />
+          <button
+            type="button"
+            role="menuitem"
+            className="ctx-item"
+            style={{ color: 'var(--status-red)' }}
+            onClick={() => onDelete(target)}
+          >
+            Supprimer…
+          </button>
+        </>
       )}
     </div>
   );
@@ -205,6 +286,7 @@ function TaskItems({ t, onClose }: { t: Task; onClose: () => void }) {
 }
 
 function ProjectItems({ p, onClose }: { p: Project; onClose: () => void }) {
+  const me = useMe();
   const run = useAction(async (fn: () => Promise<unknown>) => fn(), { onSuccess: onClose });
   const open = ['ready', 'active', 'paused'].includes(p.status);
   return (
@@ -218,6 +300,21 @@ function ProjectItems({ p, onClose }: { p: Project; onClose: () => void }) {
               const r = await post(`/projects/${p.id}/complete`, {});
               toast('Projet terminé.');
               return r;
+            })
+          }
+        />
+      )}
+      {/* D-192 */}
+      {p.status === 'active' && p.monthFlag && p.monthFlag === me.data?.today.slice(0, 7) && (
+        <Item
+          label={
+            p.extendNextMonth ? 'Ne pas prolonger' : `Prolonger en ${fmtMonthName(nextMonthKey(p.monthFlag))}`
+          }
+          disabled={run.isPending}
+          onClick={() =>
+            run.mutate(async () => {
+              await post(`/projects/${p.id}/extend`, { on: !p.extendNextMonth });
+              toast(p.extendNextMonth ? 'Prolongation annulée.' : 'Prolongé : il continue le mois prochain.');
             })
           }
         />

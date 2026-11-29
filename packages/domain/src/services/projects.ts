@@ -308,7 +308,10 @@ export function updateProject(ctx: Ctx, id: string, patch: ProjectPatch) {
     }
     // Leaving the month (back to backlog, pause, abandon, idea): the project is no longer a month project.
     // M-07 (D-143): a finished project reopened (back to « prêt ») leaves its month too.
-    if (patch.status && patch.status !== before.status) set.monthFlag = null;
+    if (patch.status && patch.status !== before.status) {
+      set.monthFlag = null;
+      set.extendNextMonth = false; // D-192
+    }
     ctx.db.update(project).set(set).where(eq(project.id, id)).run();
     if (moved && !patch.objectiveId)
       removeAllDependencies(ctx, id); // back to the reserve: no more links
@@ -399,6 +402,7 @@ export function completeProject(ctx: Ctx, id: string, success?: unknown) {
       .set({
         status: 'done',
         success: true,
+        extendNextMonth: false, // D-192
         completedAt: ctxNowIso(ctx),
         monthFlag: before.monthFlag,
         updatedAt: ctxNowIso(ctx),
@@ -432,6 +436,28 @@ function closeObjectiveAsk(ctx: Ctx, objectiveId: string | null) {
 }
 
 /**
+ * D-192 « Prolonger au mois prochain »: a project of the current month that will not be finished goes on next
+ * month. Nothing changes this month; at the month roll it stays active in the new month instead of going back to
+ * « prêt ». Finishing it, or any change of its month, drops the extension.
+ */
+export function extendProject(ctx: Ctx, id: string, on: boolean) {
+  return tx(ctx, () => {
+    const before = getProject(ctx, id);
+    const current = monthOf(parisDate(ctxNow(ctx)));
+    if (on && !(before.status === 'active' && before.monthFlag === current))
+      throw new DomainError('NOT_MONTH_PROJECT', 'Seul un projet du mois en cours peut être prolongé.');
+    ctx.db
+      .update(project)
+      .set({ extendNextMonth: on, updatedAt: ctxNowIso(ctx), lastTouchedAt: ctxNowIso(ctx) })
+      .where(eq(project.id, id))
+      .run();
+    const after = getProject(ctx, id);
+    audit(ctx, 'project', id, on ? 'extend' : 'unextend', before, after);
+    return after;
+  });
+}
+
+/**
  * D-42 (Planifier › Mois): choose a project for a month, or drop it (month = null).
  * Choosing needs RB-02 complete. Current month → « actif » ; a later month → stays « prêt », planned (monthFlag);
  * the month roll activates it on the 1st. Dropping a month project sends it back to « prêt ».
@@ -443,6 +469,7 @@ export function setProjectMonth(ctx: Ctx, id: string, month: string | null) {
     const set: Partial<typeof project.$inferInsert> = {
       updatedAt: ctxNowIso(ctx),
       lastTouchedAt: ctxNowIso(ctx),
+      extendNextMonth: false, // D-192: leaving or changing its month drops the extension
     };
     if (month) {
       if (!['ready', 'active'].includes(before.status))
@@ -484,8 +511,23 @@ export function rollMonth(ctx: Ctx, month: string) {
       .all();
     let backToReady = 0;
     let activated = 0;
+    let extended = 0;
     for (const r of rows) {
-      if (r.status === 'active' && r.monthFlag !== month) {
+      if (r.status === 'active' && r.monthFlag !== month && r.extendNextMonth) {
+        // D-192: extended: stays a month project, in the new month.
+        ctx.db
+          .update(project)
+          .set({
+            previousMonthFlag: r.monthFlag,
+            monthFlag: month,
+            extendNextMonth: false,
+            updatedAt: ctxNowIso(ctx),
+          })
+          .where(eq(project.id, r.id))
+          .run();
+        audit(ctx, 'project', r.id, 'month_extend', { monthFlag: r.monthFlag }, { monthFlag: month });
+        extended += 1;
+      } else if (r.status === 'active' && r.monthFlag !== month) {
         ctx.db
           .update(project)
           .set({
@@ -526,7 +568,7 @@ export function rollMonth(ctx: Ctx, month: string) {
         audit(ctx, 'project', r.id, 'month_end', { monthFlag: r.monthFlag }, { monthFlag: null }); // M-11
       }
     }
-    return { backToReady, activated, missed };
+    return { backToReady, activated, extended, missed };
   });
 }
 

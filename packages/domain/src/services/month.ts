@@ -101,21 +101,37 @@ export function getMonthPlanningPage(ctx: Ctx, month: string) {
     todo: p.taskStats.todo,
     gaps: p.gaps,
     carriedOver: p.previousMonthFlag === shiftMonth(month, -1),
+    // D-192: a project of the month before, extended to this one (moves here at the month roll).
+    monthFlag: p.monthFlag,
+    extended: p.monthFlag !== month && p.extendNextMonth,
+    // D-192: a project of the current month, offered to the next month's plan to be extended.
+    running: p.monthFlag !== month && p.status === 'active' && !p.extendNextMonth,
     motive: p.motive, // D-100
   });
 
-  const chosen = serializeProjects(
-    ctx,
-    ctx.db.select().from(project).where(eq(project.monthFlag, month)).all(),
-  ).map(view);
-  const candidates = serializeProjects(
-    ctx,
-    ctx.db.select().from(project).where(eq(project.status, 'ready')).all(),
-  )
+  // D-192: the projects of the month before (the current one) can go on in this month.
+  const before = shiftMonth(month, -1);
+  const running =
+    before === current
+      ? ctx.db
+          .select()
+          .from(project)
+          .where(and(eq(project.status, 'active'), eq(project.monthFlag, before)))
+          .all()
+      : [];
+  const chosen = serializeProjects(ctx, [
+    ...ctx.db.select().from(project).where(eq(project.monthFlag, month)).all(),
+    ...running.filter((p) => p.extendNextMonth),
+  ]).map(view);
+  const candidates = serializeProjects(ctx, [
+    ...ctx.db.select().from(project).where(eq(project.status, 'ready')).all(),
+    ...running.filter((p) => !p.extendNextMonth),
+  ])
     .filter((p) => p.monthFlag !== month)
     .map(view)
     .sort(
       (a, b) =>
+        Number(b.running) - Number(a.running) ||
         Number(b.carriedOver) - Number(a.carriedOver) ||
         Number(b.inQuarterObjective) - Number(a.inQuarterObjective) ||
         Number(a.gaps.length > 0) - Number(b.gaps.length > 0) ||

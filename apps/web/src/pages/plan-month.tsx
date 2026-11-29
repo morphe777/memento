@@ -17,7 +17,7 @@ import {
   useDomainRows,
 } from '../components/ui.tsx';
 import { ApiError, get, post } from '../lib/api.ts';
-import { fmtDate, fmtMin } from '../lib/format.ts';
+import { fmtDate, fmtMin, fmtMonthName } from '../lib/format.ts';
 import { useAction, useDomainLookup, useMe } from '../lib/hooks.ts';
 import type { MonthPlanningPage } from '../lib/types.ts';
 
@@ -83,8 +83,11 @@ function MonthPlan({ page, tabs }: { page: MonthPlanningPage; tabs: React.ReactN
   const navigate = useNavigate();
   const mixRows = useDomainRows(page.mix);
   const [gaps, setGaps] = useState<{ title: string; items: { code: string; label: string }[] } | null>(null);
+  // D-192: a project of the current month is extended to this one, not moved here.
   const choose = useAction((v: { row: Row; month: string | null }) =>
-    post(`/projects/${v.row.id}/month`, { month: v.month }),
+    v.row.running || v.row.extended
+      ? post(`/projects/${v.row.id}/extend`, { on: !!v.month })
+      : post(`/projects/${v.row.id}/month`, { month: v.month }),
   );
   const toggle = (row: Row, on: boolean) =>
     choose.mutate(
@@ -550,6 +553,11 @@ function ProjectRow({
           )}
           {r.deadline && !chosen && <span>· deadline {fmtDate(r.deadline)}</span>}
           {r.carriedOver && <span style={{ color: 'var(--late-text)' }}>· non terminé le mois dernier</span>}
+          {(r.extended || r.running) && r.monthFlag && (
+            <span style={{ color: 'var(--text-2)' }}>
+              · {r.extended ? 'suite de' : 'en cours en'} {fmtMonthName(r.monthFlag)}
+            </span>
+          )}
           {incomplete && !chosen && (
             <Link to="/projets/$id" params={{ id: r.id }} style={{ color: 'var(--status-red)' }}>
               · à compléter ({r.gaps.length})
@@ -578,7 +586,7 @@ function ProjectRow({
           }}
           title={!chosen && incomplete ? 'Complète le projet d’abord' : undefined}
         >
-          {chosen ? '✓ Ce mois' : '+ Ce mois'}
+          {r.extended ? '✓ Prolongé' : r.running ? '+ Prolonger' : chosen ? '✓ Ce mois' : '+ Ce mois'}
         </button>
       )}
     </div>

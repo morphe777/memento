@@ -83,7 +83,12 @@ ce qui y entre et ce qui n'y entre pas. Choisis ensuite les groupes (`GET /group
   ce qui manque ; `GET /projects/{id}` donne aussi `readiness` (liste cochée).
 - Seul un projet **complet** devient projet du mois (sinon 422 `MONTH_PROJECT_INCOMPLETE` + `details`).
 - Un mois futur : le projet reste `ready` avec `monthFlag`, et devient `active` le 1er du mois.
-- En fin de mois, un projet actif non terminé repasse `ready` (`previousMonthFlag` garde le mois).
+- En fin de mois, un projet actif non terminé repasse `ready` (`previousMonthFlag` garde le mois), sauf s'il est
+  **prolongé** (D-192) : `POST /projects/{id}/extend { on: true }` (outil `extend_project`), seulement pour un projet
+  du mois en cours (sinon 422 `NOT_MONTH_PROJECT`). Rien ne change ce mois-ci (`extendNextMonth: true`) ; au
+  changement de mois il reste `active` dans le nouveau mois. `{ on: false }` annule. Le terminer, le mettre en pause
+  ou changer son mois annule la prolongation. `GET /month-plans/{mois suivant}` le compte parmi `chosen`
+  (`extended: true`) et propose les autres projets en cours dans `candidates` (`running: true`).
 - `importance` : `low` / `normal` / `high` (×0,5 / ×1 / ×1,5 sur la valeur du score). Normale par défaut.
 - `recurrence` (projet) : `monthly` / `quarterly` / `yearly`. Une fois terminé, le projet est recréé avec ses
   tâches pour la période suivante (`nextOccurrenceId` dans la réponse de `/complete`). Objectif : `quarterly` /

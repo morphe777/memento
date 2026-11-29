@@ -40,7 +40,7 @@ import {
   useTableSort,
 } from '../components/ui.tsx';
 import { ApiError, del, get, patch, post, put } from '../lib/api.ts';
-import { fmtDate, fmtMin, STATUS_LABEL } from '../lib/format.ts';
+import { fmtDate, fmtMin, fmtMonthName, nextMonthKey, STATUS_LABEL } from '../lib/format.ts';
 import {
   toast,
   useAction,
@@ -717,6 +717,9 @@ export function ProjectPage({ id, tache, vue: vueParam }: { id: string; tache?: 
             <span className="flex items-center gap-2">
               <span className="dot" style={{ background: color }} />
               {p.domainIds.map((d) => dl.name(d)).join(' · ')} · {STATUS_LABEL[p.status]}
+              {p.extendNextMonth &&
+                p.monthFlag &&
+                ` · continue en ${fmtMonthName(nextMonthKey(p.monthFlag))}`}
             </span>
           }
           title={p.title}
@@ -1113,6 +1116,10 @@ function ProjectActions({ p }: { p: ProjectDetail }) {
     toast: 'Projets du mois mis à jour.',
   });
   const status = useAction((s: string) => patch(`/projects/${p.id}`, { status: s }));
+  const extend = useAction(async (on: boolean) => {
+    await post(`/projects/${p.id}/extend`, { on });
+    toast(on ? 'Prolongé : il continue le mois prochain.' : 'Prolongation annulée.');
+  });
   const makeMonth = () =>
     month.mutate(me.data?.today.slice(0, 7) ?? null, {
       onError: (e) => {
@@ -1134,6 +1141,20 @@ function ProjectActions({ p }: { p: ProjectDetail }) {
       {p.status === 'active' && (
         <button type="button" className="btn" onClick={() => month.mutate(null)}>
           Retirer du mois
+        </button>
+      )}
+      {/* D-192: not finished this month, it goes on next month (nothing changes this month). */}
+      {p.status === 'active' && p.monthFlag === me.data?.today.slice(0, 7) && (
+        <button
+          type="button"
+          className="btn"
+          disabled={extend.isPending}
+          aria-pressed={p.extendNextMonth}
+          onClick={() => extend.mutate(!p.extendNextMonth)}
+        >
+          {p.extendNextMonth
+            ? `✓ Prolongé en ${fmtMonthName(nextMonthKey(p.monthFlag))}`
+            : `Prolonger en ${fmtMonthName(nextMonthKey(p.monthFlag))}`}
         </button>
       )}
       {(p.status === 'active' || p.status === 'ready') && (

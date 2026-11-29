@@ -449,6 +449,15 @@ export function buildServer(call: Call, canWrite = true) {
     (a) => call('POST', p`/projects/${a.id}/month`, { month: a.month }),
   );
   tool(
+    'extend_project',
+    'Prolonge un projet du mois en cours au mois prochain (on = true) ou annule (on = false) : rien ne change ce mois-ci ; au changement de mois il reste projet du mois au lieu de redevenir « prêt » (D-192). Le terminer ou changer son mois annule la prolongation.',
+    {
+      id: S.uuid,
+      on: z.boolean().describe('true = prolonger au mois prochain, false = annuler la prolongation'),
+    },
+    (a) => call('POST', p`/projects/${a.id}/extend`, { on: a.on }),
+  );
+  tool(
     'complete_project',
     'Termine un projet réussi (critère de succès atteint). Un projet qui ne l’atteindra pas s’abandonne (update_project status « abandoned ») : ses tâches faites restent faites (D-140). closeObjective non nul = dernier projet de l’objectif : demander s’il faut le clore (D-187).',
     { id: S.uuid },
