@@ -263,7 +263,14 @@ function SouvenirFields({
       </button>
       {more && (
         <div className="flex flex-col gap-3">
-          <Field label="Projet" info="Facultatif. Dans un projet, le souvenir prend son domaine.">
+          <Field
+            label="Projet"
+            info={
+              <>
+                <b>Facultatif</b>. Dans un projet, le souvenir prend son domaine.
+              </>
+            }
+          >
             <SearchSelect
               value={f.projectId}
               onChange={(v) => {
@@ -282,7 +289,20 @@ function SouvenirFields({
           {!f.projectId && (
             <Field
               label="Domaine"
-              info="Sans choix, à l'enregistrement : un membre de la famille → Famille ; seulement des amis → Amis & Social ; sinon Loisirs & Découverte."
+              info={
+                <>
+                  <span className="tip-p">Sans choix, à l'enregistrement :</span>
+                  <span className="tip-li">
+                    un membre de la famille → <b>Famille</b> ;
+                  </span>
+                  <span className="tip-li">
+                    seulement des amis → <b>Amis &amp; Social</b> ;
+                  </span>
+                  <span className="tip-li">
+                    sinon → <b>Loisirs &amp; Découverte</b>.
+                  </span>
+                </>
+              }
             >
               <select
                 value={f.domainId}
@@ -300,7 +320,14 @@ function SouvenirFields({
               </select>
             </Field>
           )}
-          <Field label="Ce que j'en retiens" info="Facultatif : la description de l'expérience (Markdown).">
+          <Field
+            label="Ce que j'en retiens"
+            info={
+              <>
+                <b>Facultatif</b> : la description de l'expérience (Markdown).
+              </>
+            }
+          >
             <textarea rows={4} value={f.description} onChange={(e) => set('description', e.target.value)} />
           </Field>
         </div>

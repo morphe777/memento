@@ -114,10 +114,6 @@ export function PushConfig() {
     : null;
   return (
     <div className="flex flex-col gap-3">
-      <p className="m-0 text-[13px]" style={{ color: 'var(--text-muted)' }}>
-        Les messages cochés plus haut arrivent en notification, comme une app : un toucher ouvre la page. À
-        activer sur chaque appareil (iPhone, iPad, PC).
-      </p>
       {blocker ? (
         <div className="text-[13px]" style={{ color: 'var(--late-text)' }}>
           {blocker}

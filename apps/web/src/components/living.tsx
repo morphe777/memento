@@ -71,7 +71,16 @@ export function LivingView({ v, title = 'Vivre' }: { v: Living; title?: string }
   return (
     <Section
       title={title}
-      info="Calculé à partir des souvenirs : lieux, personnes, notes. Les nouveautés sont les premières fois d'un type de lieu ou d'une ville."
+      info={
+        <>
+          <span className="tip-p">
+            Calculé à partir des <b>souvenirs</b> : lieux, personnes, notes.
+          </span>
+          <span className="tip-p">
+            <b>Nouveautés</b> : les premières fois d'un type de lieu ou d'une ville.
+          </span>
+        </>
+      }
     >
       <div className="grid gap-2" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(110px, 1fr))' }}>
         <Stat value={v.souvenirs} label="souvenirs" />

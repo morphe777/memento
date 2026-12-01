@@ -3,7 +3,7 @@
 import { DndContext, type DragEndEvent, useDraggable, useDroppable } from '@dnd-kit/core';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { CaptureSheet } from '../components/capture.tsx';
 import { Breadcrumb, usePageFab } from '../components/shell.tsx';
 import { LockIcon, TaskDrawer, useSortSensors } from '../components/tasks.tsx';
@@ -30,26 +30,56 @@ import { Chevron } from './week.tsx';
 export type TaskView = 'table' | 'kanban';
 type Bucket = BoardTask['bucket'];
 
-const COLUMNS: { bucket: Bucket; label: string; info: string }[] = [
+const COLUMNS: { bucket: Bucket; label: string; info: ReactNode }[] = [
   {
     bucket: 'waiting',
     label: 'En attente',
-    info: 'Tâches bloquées par la tâche précédente du projet (projet séquentiel) ou par un prérequis. Elles passent seules en « À faire » quand ce qui les bloque est fait ou choisi pour la semaine.',
+    info: (
+      <>
+        <span className="tip-p">
+          Bloquées par <b>la tâche précédente</b> du projet (projet séquentiel) ou par <b>un prérequis</b>.
+        </span>
+        <span className="tip-p">
+          Elles passent seules en « À faire » quand ce qui les bloque est fait ou choisi pour la semaine.
+        </span>
+      </>
+    ),
   },
   {
     bucket: 'todo',
     label: 'À faire',
-    info: 'Tâches disponibles des projets actifs ou en pause, et de l’Inbox. Glisser vers « Cette semaine » pour les ajouter au plan de la semaine en cours.',
+    info: (
+      <>
+        <span className="tip-p">Les tâches disponibles des projets actifs ou en pause, et de l’Inbox.</span>
+        <span className="tip-p">
+          <b>Glisser vers « Cette semaine »</b> : ajoutée au plan de la semaine en cours.
+        </span>
+      </>
+    ),
   },
   {
     bucket: 'week',
     label: 'Cette semaine',
-    info: 'Tâches du plan de la semaine en cours (Semaine ou Bonus). Glisser vers « À faire » pour les retirer du plan.',
+    info: (
+      <>
+        <span className="tip-p">Le plan de la semaine en cours (Semaine ou Bonus).</span>
+        <span className="tip-p">
+          <b>Glisser vers « À faire »</b> : retirée du plan.
+        </span>
+      </>
+    ),
   },
   {
     bucket: 'done',
     label: 'Fait',
-    info: 'Tâches faites depuis lundi. Glisser une carte ici la marque faite ; la sortir la rouvre.',
+    info: (
+      <>
+        <span className="tip-p">Les tâches faites depuis lundi.</span>
+        <span className="tip-p">
+          <b>Glisser une carte ici</b> la marque faite ; la sortir la rouvre.
+        </span>
+      </>
+    ),
   },
 ];
 /** Cards shown per Kanban column before « + N autres ». */

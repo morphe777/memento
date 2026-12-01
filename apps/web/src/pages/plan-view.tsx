@@ -1942,10 +1942,18 @@ function Reserve({
               Connexes d'autres domaines ({relatedCount || 'aucun'})
             </label>
             <InfoTip>
-              Projets qui touchent aussi le domaine filtré sans en faire leur domaine principal (par exemple
-              un projet Carrière qui sert aussi Santé), et projets déjà rangés dans un objectif qui n'est pas
-              affiché ici. Décoche pour ne garder que les projets du domaine. Le liseré de chaque carte donne
-              la couleur de son domaine principal.
+              <span className="tip-p">Ajoute à la réserve :</span>
+              <span className="tip-li">
+                les projets qui <b>servent aussi</b> le domaine filtré sans que ce soit leur domaine principal
+                (un projet Carrière qui sert aussi Santé) ;
+              </span>
+              <span className="tip-li">
+                les projets rangés dans un objectif <b>qui n'est pas affiché</b> ici.
+              </span>
+              <span className="tip-p">
+                Décoche pour ne garder que les projets du domaine. Le liseré d'une carte : la couleur de son
+                domaine principal.
+              </span>
             </InfoTip>
           </div>
           {list.length === 0 && (

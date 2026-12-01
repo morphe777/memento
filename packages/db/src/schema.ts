@@ -171,6 +171,8 @@ export const task = sqliteTable(
     doneAt: text('done_at'),
     // D-61: time actually spent (minutes), entered when it differs from the estimate. Null = as estimated.
     actualMin: integer('actual_min'),
+    // D-202: created already done by « Fait hors plan » (D-99): a one-off trace, never copied with its project.
+    loggedDone: integer('logged_done', { mode: 'boolean' }).notNull().default(false),
   },
   (t) => [
     index('task_project_idx').on(t.projectId),

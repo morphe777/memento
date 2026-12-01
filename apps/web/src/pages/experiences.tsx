@@ -107,8 +107,12 @@ export function ExperiencesPage({
           <span className="label-caps flex items-center gap-1.5">
             Cible du mois
             <InfoTip>
-              Expériences vécues en {monthLong(d.month)}, comparées à la cible par mois. Réglable dans
-              Configuration › Moteur & seuils.
+              <span className="tip-p">
+                Expériences vécues en {monthLong(d.month)}, comparées à <b>la cible par mois</b>.
+              </span>
+              <span className="tip-p">
+                Réglable dans <u>Configuration › Moteur &amp; seuils › Expériences</u>.
+              </span>
             </InfoTip>
           </span>
           <span className="mono" style={{ fontSize: 34 }}>
@@ -182,7 +186,16 @@ export function ExperiencesPage({
         <div className="flex flex-col gap-6">
           <Section
             title="Prévues"
-            info="Expériences dans le plan de cette semaine ou d'une semaine à venir, ou avec une date. Pour en prévoir une : donne-lui une deadline ou choisis-la dans Planifier."
+            info={
+              <>
+                <span className="tip-p">
+                  Dans le plan de cette semaine ou d'une semaine à venir, ou <b>avec une date</b>.
+                </span>
+                <span className="tip-p">
+                  Pour en prévoir une : donne-lui une deadline, ou choisis-la dans Planifier.
+                </span>
+              </>
+            }
           >
             {d.planned.length === 0 && <Empty>Rien de prévu pour l'instant.</Empty>}
             {d.planned.map((t) => (
@@ -197,7 +210,19 @@ export function ExperiencesPage({
           </Section>
           <Section
             title="Envies"
-            info="Ta liste d'expériences à vivre un jour, pour t'y référer. Hors Inbox, jamais proposées par le moteur : pour en vivre une cette semaine, coche-la en bas de Planifier › Semaine (hors budget). Un lien partagé depuis l'iPhone arrive ici."
+            info={
+              <>
+                <span className="tip-p">Ta liste d'expériences à vivre un jour, pour t'y référer.</span>
+                <span className="tip-li">
+                  <b>Hors Inbox</b>, jamais proposées par le moteur ;
+                </span>
+                <span className="tip-li">
+                  pour en vivre une cette semaine : coche-la en bas de <u>Planifier › Semaine</u> (hors
+                  budget) ;
+                </span>
+                <span className="tip-li">un lien partagé depuis l'iPhone arrive ici.</span>
+              </>
+            }
           >
             <button type="button" className="btn self-start" onClick={newIdea}>
               + Envie
@@ -367,7 +392,14 @@ function LivedPanel({ onClose }: { onClose: () => void }) {
           />
         </Field>
         <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))' }}>
-          <Field label="Quand" info="Heure de Paris. Maintenant par défaut ; jamais dans l'avenir.">
+          <Field
+            label="Quand"
+            info={
+              <>
+                Heure de Paris. <b>Maintenant</b> par défaut ; jamais dans l'avenir.
+              </>
+            }
+          >
             <input
               type="datetime-local"
               value={f.doneAt}
@@ -377,7 +409,12 @@ function LivedPanel({ onClose }: { onClose: () => void }) {
           </Field>
           <Field
             label="Durée"
-            info="Facultative : une expérience ne compte pas dans le budget. Obligatoire dans un projet du mois, comme toute tâche."
+            info={
+              <>
+                <b>Facultative</b> : une expérience ne compte pas dans le budget. Obligatoire dans un projet
+                du mois, comme toute tâche.
+              </>
+            }
           >
             <select
               value={f.durationMin ?? ''}
@@ -392,7 +429,11 @@ function LivedPanel({ onClose }: { onClose: () => void }) {
         </div>
         <Field
           label="Projet"
-          info="Facultatif. L'expérience compte dans les rapports du mois, avec ou sans projet."
+          info={
+            <>
+              <b>Facultatif</b> : l'expérience compte dans les rapports du mois, avec ou sans projet.
+            </>
+          }
         >
           <SearchSelect
             value={f.projectId}
@@ -418,7 +459,14 @@ function LivedPanel({ onClose }: { onClose: () => void }) {
             </select>
           </Field>
         )}
-        <Field label="Ce que j'en retiens" info="Facultatif : la note du souvenir (Markdown).">
+        <Field
+          label="Ce que j'en retiens"
+          info={
+            <>
+              <b>Facultatif</b> : la note du souvenir (Markdown).
+            </>
+          }
+        >
           <textarea rows={4} value={f.description} onChange={(e) => set('description', e.target.value)} />
         </Field>
         <div className="flex gap-2 justify-end">

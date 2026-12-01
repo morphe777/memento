@@ -44,7 +44,8 @@ export function duplicateProject(
     const tasks = ctx.db
       .select()
       .from(task)
-      .where(and(eq(task.projectId, id), inArray(task.status, ['todo', 'done'])))
+      // D-202: a « Fait hors plan » trace is not a task of the model.
+      .where(and(eq(task.projectId, id), inArray(task.status, ['todo', 'done']), eq(task.loggedDone, false)))
       .orderBy(asc(task.position))
       .all();
     const ids = new Map<string, string>();

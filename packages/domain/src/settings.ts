@@ -6,6 +6,8 @@ import { audit, type Ctx, tx } from './context.ts';
 import { DomainError } from './errors.ts';
 import { isoDate } from './schemas.ts';
 
+/** D-200: the channels of one notice. */
+const channels = z.object({ app: z.boolean(), telegram: z.boolean() });
 const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 const ymd = isoDate; // C-06: a real day, also when the holidays come through PATCH /settings
 /** D-78: a holiday period, both days included. */
@@ -66,7 +68,7 @@ export const settingsSchema = z.object({
   'ai.prompt.fill': z.string().trim().min(1).max(8000),
   'ai.prompt.daily': z.string().trim().min(1).max(8000),
   // D-77: evening recap « Ta journée » on Telegram. The bot token is a secret row, never here.
-  'notify.daily_recap': z.object({ enabled: z.boolean(), time: hhmm, ai: z.boolean() }),
+  'notify.daily_recap': z.object({ time: hhmm, ai: z.boolean() }),
   'notify.telegram_chat_id': z
     .string()
     .trim()
@@ -74,7 +76,7 @@ export const settingsSchema = z.object({
   // D-78: no evening report during these periods; the weeks they touch never break the week streak.
   'notify.vacations': z.array(vacationSchema).max(100),
   // User request 01/11/2026: a Telegram notice when a report is frozen, with a link if the address is known.
-  'notify.reports': z.boolean(),
+  'notify.channels': z.object({ daily: channels, week: channels, month: channels, quarter: channels }), // D-200
   'notify.app_url': z.union([z.literal(''), z.url({ protocol: /^https?$/ })]),
   // D-161: places by name (OpenStreetMap, relayed by the server); off = places typed by hand only.
   'places.provider': z.enum(['osm', 'none']),
@@ -148,10 +150,16 @@ export const DEFAULT_SETTINGS: Settings = {
   'ai.prompt.path': DEFAULT_AI_PROMPTS.path, // D-75: « Proposer un chemin avec l'IA »
   'ai.prompt.fill': DEFAULT_AI_PROMPTS.fill, // D-97: « Compléter avec l'IA » in the edit panels
   'ai.prompt.daily': DEFAULT_AI_PROMPTS.daily, // D-77: opening words of « Ta journée »
-  'notify.daily_recap': { enabled: true, time: '19:30', ai: true }, // sent only once Telegram is set up
+  'notify.daily_recap': { time: '19:30', ai: true },
   'notify.telegram_chat_id': '',
   'notify.vacations': [],
-  'notify.reports': true, // sent only once Telegram is set up
+  // D-200: everything everywhere; a channel not set up (no device, no Telegram) is simply skipped.
+  'notify.channels': {
+    daily: { app: true, telegram: true },
+    week: { app: true, telegram: true },
+    month: { app: true, telegram: true },
+    quarter: { app: true, telegram: true },
+  },
   'notify.app_url': '', // e.g. https://memento.example.lan: the notice then links to the report
   'places.provider': 'osm', // D-161
   'places.home': null,

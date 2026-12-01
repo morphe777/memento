@@ -330,7 +330,7 @@ describe('D-77 « Bilan du jour »', () => {
 
   it('D-121 a task done after the report is in the next one, and only there, even after midnight', () => {
     const ctx = makeCtx('2026-11-04T18:00:00.000Z'); // Wednesday 19:00
-    patchSettings(ctx, { 'notify.daily_recap': { enabled: true, time: '20:00', ai: false } });
+    patchSettings(ctx, { 'notify.daily_recap': { time: '20:00', ai: false } });
     const done = (title: string, at: string) => {
       ctx.setNow(at);
       completeTask(ctx, createTask(ctx, { projectId: null, title, durationMin: 30 }).id);
@@ -392,7 +392,7 @@ describe('D-77 « Bilan du jour »', () => {
     setTelegramToken(ctx, '123456:ABC-def');
     patchSettings(ctx, {
       'notify.telegram_chat_id': '42',
-      'notify.daily_recap': { enabled: true, time: '19:30', ai: false },
+      'notify.daily_recap': { time: '19:30', ai: false },
     });
     const sent: string[] = [];
     const realFetch = globalThis.fetch;
@@ -469,7 +469,8 @@ describe('D-77 « Bilan du jour »', () => {
       addVacation(ctx, { from: '2026-11-01', to: '2026-11-05' });
       expect(await notifyFrozenReports(ctx, {}, { week_report: 'done' })).toEqual({ notify_week: 'skipped' });
       removeVacation(ctx, '2026-11-01');
-      patchSettings(ctx, { 'notify.reports': false });
+      const none = { app: false, telegram: false };
+      patchSettings(ctx, { 'notify.channels': { daily: none, week: none, month: none, quarter: none } }); // D-200
       expect(await notifyFrozenReports(ctx, {}, { week_report: 'done' })).toEqual({ notify_week: 'skipped' });
       expect(sent).toHaveLength(1);
     } finally {
@@ -514,7 +515,7 @@ describe('D-77 « Bilan du jour »', () => {
 
     // Evening recap job runs with push only (Telegram not set up).
     ctx.setNow('2026-11-02T18:31:00.000Z'); // 19:31 Paris
-    patchSettings(ctx, { 'notify.daily_recap': { enabled: true, time: '19:30', ai: false } });
+    patchSettings(ctx, { 'notify.daily_recap': { time: '19:30', ai: false } });
     expect(await runDailyRecapJob(ctx, {}, sender)).toBe('done');
     // D-117: the push opens the notice in full, kept in the app with the report one (bell).
     const url = got.at(-1)!.payload.url;

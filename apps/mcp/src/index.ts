@@ -618,7 +618,7 @@ export function buildServer(call: Call, canWrite = true) {
   );
   tool(
     'log_done_task',
-    'Trace une tâche déjà faite sans avoir été prévue (« Fait hors plan », D-99) : la crée dans le projet (projectId absent = Inbox) et la coche ; elle compte dans la dérive des rapports.',
+    'Trace une tâche déjà faite sans avoir été prévue (« Fait hors plan », D-99) : la crée dans le projet (projectId absent = Inbox) et la coche ; elle compte dans la dérive des rapports. Trace ponctuelle (loggedDone) : jamais recopiée dans l’occurrence suivante d’un projet récurrent (D-202).',
     S.taskCreate.shape,
     (a) => call('POST', '/tasks/done', a),
   );

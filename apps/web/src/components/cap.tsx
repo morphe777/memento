@@ -26,8 +26,16 @@ export function MotiveText({ text }: { text: string }) {
   );
 }
 
-export const MOTIVE_HELP =
-  'Le pourquoi, pas le quoi : quelques mots lus en une fraction de seconde. Le mot qui déclenche entre deux astérisques s’affiche en gras : « Vieillir **debout** » → Vieillir debout (debout en gras). Affiché dans la page Cap ; l’IA s’en sert pour écrire le cap de la semaine.';
+export const MOTIVE_HELP = (
+  <>
+    <span className="tip-p">
+      <b>Le pourquoi, pas le quoi</b> : quelques mots lus en une fraction de seconde.
+    </span>
+    <span className="tip-p">Le mot qui déclenche, entre deux astérisques, s’affiche en gras :</span>
+    <span className="tip-f">Vieillir **debout** → Vieillir debout</span>
+    <span className="tip-p">Affiché dans la page Cap ; l’IA s’en sert pour écrire le cap de la semaine.</span>
+  </>
+);
 
 /** D-100: the « why » field of the meta-objective, objective and project panels, with its preview. */
 export function MotiveField({

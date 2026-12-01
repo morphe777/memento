@@ -141,7 +141,15 @@ function MonthPlan({ page, tabs }: { page: MonthPlanningPage; tabs: React.ReactN
           {/* F1 (D-138): the balance of effort between the domains, above the alerts. */}
           <Section
             title="Répartition prévue"
-            info="Temps par domaine, dans l'ordre de tes priorités : déjà fait ce mois-ci + travail restant des projets du mois + tâches Inbox à deadline ce mois-ci ; les expériences comptent ici."
+            info={
+              <>
+                <span className="tip-p">Le temps par domaine, dans l'ordre de tes priorités :</span>
+                <span className="tip-f">
+                  fait ce mois-ci + reste des projets du mois + Inbox à deadline ce mois-ci
+                </span>
+                <span className="tip-p">Les expériences comptent ici.</span>
+              </>
+            }
           >
             <DomainBars rows={mixRows} />
           </Section>
@@ -195,8 +203,8 @@ function MonthTime({ page }: { page: MonthPlanningPage }) {
       info={
         <>
           <span className="tip-p">
-            <b>Capacité</b> = budget de chaque semaine (ajusté dans Planifier › Semaine, sinon le budget par
-            défaut), au prorata de ses jours dans le mois.
+            <b>Capacité</b> = budget de chaque semaine (ajusté dans <u>Planifier › Semaine</u>, sinon le
+            budget par défaut), au prorata de ses jours dans le mois.
           </span>
           <span className="tip-p">
             <b>Fait</b> = tout ce que tu as fait ce mois-ci (projets, Inbox, hors plan) : ça a consommé de la
@@ -277,9 +285,12 @@ function Swatch({ focus }: { focus: Focus }) {
 const OBJECTIVES_HELP = (
   <>
     <span className="tip-p">
-      <b>Le pourcentage</b> = part du travail estimé du chemin déjà fait (durées des tâches faites ÷ toutes
-      les durées). « 2 / 5 projets » compte les projets terminés du chemin. 0 % : rien de fait encore, ou des
-      tâches sans durée.
+      <b>Le pourcentage</b> : la part du travail estimé du chemin déjà faite.
+    </span>
+    <span className="tip-f">% = durées des tâches faites ÷ toutes les durées</span>
+    <span className="tip-p">
+      « 2 / 5 projets » compte les projets terminés du chemin. 0 % : rien de fait encore, ou des tâches sans
+      durée.
     </span>
     <span className="tip-p">
       <b>Les objectifs sont triés</b> du plus urgent au moins urgent. <b>La couleur</b> du badge et de la
@@ -461,14 +472,26 @@ function Backlog({ page, onToggle }: { page: MonthPlanningPage; onToggle: (r: Ro
     {
       key: 'quarter',
       title: 'Projets du trimestre',
-      info: `Projets prêts rattachés à un objectif de ${page.quarter.replace('-', ' ')}, ou dont la deadline tombe dans ce trimestre.`,
+      info: (
+        <>
+          Projets prêts <b>rattachés à un objectif de {page.quarter.replace('-', ' ')}</b>, ou dont la
+          deadline tombe dans ce trimestre.
+        </>
+      ),
       rows: sorted.filter(ofQuarter),
       empty: 'Aucun projet prêt pour ce trimestre.',
     },
     {
       key: 'other',
       title: 'Autres projets prêts',
-      info: "Le reste du backlog : projets prêts sans objectif du trimestre. Un projet incomplet ne peut pas être choisi : complète-le d'abord.",
+      info: (
+        <>
+          <span className="tip-p">Le reste du backlog : projets prêts sans objectif du trimestre.</span>
+          <span className="tip-p">
+            <b>Un projet incomplet ne peut pas être choisi</b> : complète-le d'abord.
+          </span>
+        </>
+      ),
       rows: sorted.filter((r) => !ofQuarter(r)),
       empty: 'Aucun autre projet prêt.',
     },

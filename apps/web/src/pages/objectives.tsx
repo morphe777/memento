@@ -46,6 +46,20 @@ import type {
 } from '../lib/types.ts';
 import { NewProjectPanel } from './projects.tsx';
 
+/** The (i) of an objective's recurrence (two forms). */
+const OBJ_RECURRENCE_INFO = (
+  <>
+    <span className="tip-p">Un objectif qui revient (bilan santé, révision du budget…).</span>
+    <span className="tip-li">
+      <b>Clos</b> (atteint, partiel ou manqué ; pas abandonné) : Mémento le recrée pour le trimestre ou
+      l'année suivante, deadline décalée d'autant ;
+    </span>
+    <span className="tip-li">
+      Planifier › Plan montre <b>en pointillé</b> ses occurrences à venir.
+    </span>
+  </>
+);
+
 function Progress({ pct }: { pct: number }) {
   return (
     <div className="flex items-center gap-2.5">
@@ -393,7 +407,11 @@ export function ObjectivePanel({
           <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))' }}>
             <Field
               label="Trimestre"
-              info="La deadline est le dernier jour du trimestre ; tu peux la préciser plus bas."
+              info={
+                <>
+                  La deadline est <b>le dernier jour du trimestre</b> ; tu peux la préciser plus bas.
+                </>
+              }
             >
               <select
                 value={f.deadline ? quarterOfDate(f.deadline) : ''}
@@ -465,10 +483,7 @@ export function ObjectivePanel({
                 <Field label="Deadline (dans le trimestre)">
                   <DateInput value={f.deadline} min={me.data?.today} onChange={(v) => set('deadline', v)} />
                 </Field>
-                <Field
-                  label="Récurrence"
-                  info="Objectif qui revient (bilan santé, révision du budget…) : une fois clos (atteint, partiel ou manqué, pas abandonné), Mémento le recrée pour le trimestre ou l'année suivante, avec la même deadline décalée."
-                >
+                <Field label="Récurrence" info={OBJ_RECURRENCE_INFO}>
                   <select
                     value={f.recurrence}
                     onChange={(e) => set('recurrence', e.target.value as typeof f.recurrence)}
@@ -549,10 +564,7 @@ export function ObjectivePanel({
             <Field label="Deadline (dans le trimestre)">
               <DateInput value={f.deadline} min={me.data?.today} onChange={(v) => set('deadline', v)} />
             </Field>
-            <Field
-              label="Récurrence"
-              info="Objectif qui revient (bilan santé, révision du budget…) : une fois clos (atteint, partiel ou manqué, pas abandonné), Mémento le recrée pour le trimestre ou l'année suivante, avec la même deadline décalée."
-            >
+            <Field label="Récurrence" info={OBJ_RECURRENCE_INFO}>
               <select
                 value={f.recurrence}
                 onChange={(e) => set('recurrence', e.target.value as typeof f.recurrence)}
@@ -776,7 +788,14 @@ export function MetaPanel({
         />
       </Field>
       <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))' }}>
-        <Field label="Horizon" info="Date visée, en général un an ou plus. Facultatif.">
+        <Field
+          label="Horizon"
+          info={
+            <>
+              <b>Facultatif</b> : la date visée, en général un an ou plus.
+            </>
+          }
+        >
           <DateInput value={horizonDate} onChange={setHorizon} />
         </Field>
         {meta && (

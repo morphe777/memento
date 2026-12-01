@@ -413,18 +413,30 @@ export function htmlToPush(html: string, url: string): PushMessage {
 }
 
 /**
+ * D-200: the channels a notice goes through: checked in Configuration › Notifications and set up (a subscribed
+ * device for the app, a bot and a chat for Telegram).
+ */
+export function noticeChannels(ctx: Pick<Ctx, 'db'>, env: Env, kind: 'daily' | 'week' | 'month' | 'quarter') {
+  const s = getSettings(ctx);
+  const chosen = s['notify.channels'][kind];
+  const token = telegramToken(ctx, env);
+  const chatId = s['notify.telegram_chat_id'];
+  return {
+    push: chosen.app && hasPushDevices(ctx),
+    telegram: chosen.telegram && token && chatId ? { token, chatId } : null,
+  };
+}
+
+/**
  * Builds the message of the day and sends it on Telegram and, Web Push (user request 01/11/2026), to every
  * subscribed device. Fails when neither channel is set up, or when Telegram fails.
  */
 export async function sendDailyRecap(ctx: Ctx, opts: SendRecapOptions) {
-  const s = getSettings(ctx);
-  const token = telegramToken(ctx, opts.env);
-  const chatId = s['notify.telegram_chat_id'];
-  const push = hasPushDevices(ctx);
-  if ((!token || !chatId) && !push)
+  const { push, telegram: tg } = noticeChannels(ctx, opts.env, 'daily');
+  if (!tg && !push)
     throw new DomainError(
       'NOTIFY_NOT_CONFIGURED',
-      'Aucun canal : configure Telegram (jeton du bot et chat) ou active les notifications sur un appareil.',
+      'Aucun canal pour le bilan du soir : coche un canal prêt (appli sur un appareil, ou Telegram configuré).',
     );
   const msg = await buildDailyMessage(ctx, opts);
   // D-117: kept in the app; the push opens it in full.
@@ -436,7 +448,7 @@ export async function sendDailyRecap(ctx: Ctx, opts: SendRecapOptions) {
   const pushed = push
     ? await sendPush(ctx, htmlToPush(msg.text, `/notifications/${id}`), opts.pushSender)
     : null;
-  if (token && chatId) await sendTelegramHtml(token, chatId, msg.text);
+  if (tg) await sendTelegramHtml(tg.token, tg.chatId, msg.text);
   return { sent: true, pushed: pushed?.sent ?? 0, ...msg };
 }
 
@@ -452,10 +464,8 @@ export async function notifyReportReady(
   pushSender?: PushSender,
 ): Promise<'done' | 'skipped'> {
   const s = getSettings(ctx);
-  const token = telegramToken(ctx, env);
-  const chatId = s['notify.telegram_chat_id'];
-  const push = hasPushDevices(ctx);
-  if (!s['notify.reports'] || ((!token || !chatId) && !push)) return 'skipped';
+  const { push, telegram: tg } = noticeChannels(ctx, env, kind);
+  if (!tg && !push) return 'skipped';
   if (isOnVacation(parisDate(ctxNow(ctx)), s['notify.vacations'])) return 'skipped';
   const row = ctx.db
     .select()
@@ -485,7 +495,7 @@ export async function notifyReportReady(
     const p = htmlToPush(html, `/rapports/${row.id}`);
     await sendPush(ctx, { ...p, body: p.body.replace(/\n?https?:\/\/\S+$/, '') }, pushSender);
   }
-  if (token && chatId) await sendTelegramHtml(token, chatId, html);
+  if (tg) await sendTelegramHtml(tg.token, tg.chatId, html);
   return 'done';
 }
 
