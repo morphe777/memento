@@ -52,8 +52,20 @@ Le dépôt GitHub est **public**. Chaque changement passe ces règles.
 - Une route ou un outil MCP qui change : mettre à jour `docs/api/guide-ia.md` (lu par l'IA à l'exécution).
 - Interface : **le même comportement partout** (D-40). Toute modification s'ouvre dans le panneau à droite (`Panel` +
   `SAVE_HINT`) : clic à côté ou ✕ = enregistrer si quelque chose a changé, Échap = annuler. Pas de formulaire en ligne
-  avec ses propres boutons Annuler / Enregistrer (sauf un parcours guidé comme la vérification d'une capture). Toute
+  avec ses propres boutons Annuler / Enregistrer (sauf un parcours guidé comme la vérification d'une capture). En
+  Configuration : un seul « Enregistrer » par onglet, collé en bas (`SaveScope` / `useSaveEntry`, D-203). Toute
   page de détail a un « ‹ Retour » visible : l'app installée sur iPhone ou iPad n'a pas de bouton retour.
+
+**Aides (i) (D-201)** : une forme unique partout, sans exception.
+- Un tableau ou un écran montre l'info de base ; le détail (règles, réglages, calculs) va dans le (i).
+- Contenu en JSX, jamais une longue chaîne : `<span className="tip-p">` par idée (2 ou 3 au plus), `tip-li` pour
+  une liste (« ; » entre puces, « . » à la fin).
+- **Gras** (`<b>`) : l'idée clé de chaque paragraphe, une seule. Souligné (`<u>`) : un chemin dans l'interface
+  (« <u>Configuration › Général</u> »).
+- Formule : seule sur sa ligne, `<span className="tip-f">` (police à chasse fixe), écrite comme le code la calcule.
+  Valeur à taper, commande : `<code>`.
+- Couleur seulement si elle porte un sens (code couleur d'un état). Pas de numéro de décision (D-xx) dans le texte.
+- Une phrase courte et seule peut rester une chaîne simple. Vérifier que le (i) dit vrai quand la règle change.
 
 **Tests**
 - Écrire d'abord le test qui échoue, puis la correction.

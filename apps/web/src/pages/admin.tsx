@@ -6,6 +6,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { Fragment, type ReactNode, useEffect, useState } from 'react';
 import { PushConfig } from '../components/push.tsx';
+import { SaveBar, SaveScope, useSaveEntry } from '../components/save-bar.tsx';
 import { Breadcrumb, ThemeSwitch } from '../components/shell.tsx';
 import { openTask, useSortSensors } from '../components/tasks.tsx';
 import {
@@ -235,7 +236,7 @@ const CONFIG_BLOCKS: Partial<Record<ConfigTab, [string, string][]>> = {
     ['cfg-calendrier', 'Calendrier'],
     ['cfg-vacances', 'Vacances'],
     ['cfg-messages', 'Ce que tu reçois'],
-    ['cfg-appareil', 'Cet appareil'],
+    ['cfg-appareil', 'Application'],
     ['cfg-telegram', 'Telegram'],
   ],
   souvenirs: [
@@ -281,6 +282,7 @@ export function ConfigPage({ onglet }: { onglet: string }) {
             value={tab}
             onChange={(v) => navigate({ to: '/configuration/$onglet', params: { onglet: v } })}
             options={[...CONFIG_TABS]}
+            accent
           />
         </div>
         {blocks.length > 1 && (
@@ -303,12 +305,14 @@ export function ConfigPage({ onglet }: { onglet: string }) {
       {!settings.data ? (
         <Loading />
       ) : tab === 'organisation' ? (
-        <>
+        <SaveScope>
           <DomainsConfig />
           <GroupsConfig />
-        </>
+        </SaveScope>
       ) : tab === 'souvenirs' ? (
-        <SouvenirsConfig />
+        <SaveScope>
+          <SouvenirsConfig />
+        </SaveScope>
       ) : tab === 'securite' ? (
         <>
           <AccountConfig />
@@ -325,31 +329,42 @@ const WEIGHT_INFO: Record<string, ReactNode> = {
   value: (
     <>
       <span className="tip-p">
-        <b>V, est-ce important pour moi ?</b> Poids du domaine principal + 50 % des autres domaines du projet.
+        <b>V, est-ce important pour moi ?</b> Le poids des domaines du projet, sa criticité, son importance :
       </span>
-      <span className="tip-p">
-        × criticité de l'objectif (1 à 3) × importance du projet (basse 0,5 · normale 1 · haute 1,5).
-      </span>
+      <span className="tip-f">V = min(1, principal + 0,5 × autres) × criticité ÷ 3 × importance</span>
+      <span className="tip-p">Importance : haute 1,5 · normale 1 · basse 0,5.</span>
     </>
   ),
   urgency: (
     <>
-      <b>U</b> : se rapproche de 1 quand la deadline de la tâche (sinon la fin du projet) approche.
+      <span className="tip-p">
+        <b>U</b> : la deadline de la tâche, sinon la fin du projet, comptée depuis lundi :
+      </span>
+      <span className="tip-f">U = 1 si ≤ 7 j · 0 si ≥ 30 j · (30 − j) ÷ 23 entre</span>
     </>
   ),
   delay: (
     <>
-      <b>R</b> : retard du projet du mois sur son rythme prévu. Fait remonter ce qui glisse.
+      <span className="tip-p">
+        <b>R</b> : le retard d'un projet du mois sur son rythme. Fait remonter ce qui glisse.
+      </span>
+      <span className="tip-f">R = retard ÷ heures du projet (0 à 1)</span>
     </>
   ),
   continuity: (
     <>
-      <b>C</b> : 1 si une tâche du projet a été faite ces 2 dernières semaines. Favorise l'élan.
+      <span className="tip-p">
+        <b>C</b> : favorise l'élan.
+      </span>
+      <span className="tip-f">C = 1 si une tâche du projet a été faite les 2 semaines d'avant, sinon 0</span>
     </>
   ),
   age: (
     <>
-      <b>A</b> : nombre de reports de la tâche (3 au plus). Évite qu'une tâche traîne sans fin.
+      <span className="tip-p">
+        <b>A</b> : évite qu'une tâche traîne sans fin.
+      </span>
+      <span className="tip-f">A = min(1, reports ÷ 3)</span>
     </>
   ),
 };
@@ -384,7 +399,7 @@ const TAB_KEYS: Partial<Record<ConfigTab, (keyof Settings)[]>> = {
     'schedule.reports',
     'notify.daily_recap',
     'notify.telegram_chat_id',
-    'notify.reports',
+    'notify.channels',
     'notify.app_url',
   ],
   modeles: ['templates.meta_objective', 'templates.objective', 'templates.project', 'templates.task'],
@@ -490,10 +505,18 @@ function SettingsForm({ tab, settings }: { tab: ConfigTab; settings: Settings })
               </>
             }
           >
-            <div className="cfg-grid">
+            <div className="cfg-grid cfg-short">
               <Field
                 label="Budget de la semaine (heures)"
-                info="Le plafond d'heures que le moteur remplit chaque lundi avec les tâches « Semaine ». Le Bonus n'en fait pas partie."
+                info={
+                  <>
+                    <span className="tip-p">
+                      <b>Le plafond d'heures</b> que le moteur remplit chaque lundi avec les tâches « Semaine
+                      ».
+                    </span>
+                    <span className="tip-p">Le Bonus n'en fait pas partie.</span>
+                  </>
+                }
               >
                 <input
                   type="number"
@@ -507,7 +530,7 @@ function SettingsForm({ tab, settings }: { tab: ConfigTab; settings: Settings })
             </div>
           </Block>
           <Block id="cfg-interface" title="Interface" info="Ce que tu vois, sur cet appareil et les autres.">
-            <div className="cfg-grid">
+            <div className="cfg-grid cfg-short">
               <Field
                 label="Vue par défaut de la page Projets"
                 info="La vue qui s'ouvre quand tu cliques sur Projets. Tu peux toujours en changer sur la page."
@@ -534,7 +557,7 @@ function SettingsForm({ tab, settings }: { tab: ConfigTab; settings: Settings })
                     latérale. Enregistré tout de suite, sur cet appareil.
                   </InfoTip>
                 </span>
-                <div style={{ maxWidth: 280 }}>
+                <div style={{ maxWidth: 260 }}>
                   <ThemeSwitch />
                 </div>
               </div>
@@ -546,8 +569,12 @@ function SettingsForm({ tab, settings }: { tab: ConfigTab; settings: Settings })
                 />
                 Fil d'Ariane en haut des pages
                 <InfoTip>
-                  Le chemin « Projets › Maison › Travaux › … » au-dessus du titre. Désactivé par défaut : les
-                  liens et « ‹ Retour » suffisent pour naviguer.
+                  <span className="tip-p">
+                    Le chemin « Projets › Maison › Travaux › … » au-dessus du titre.
+                  </span>
+                  <span className="tip-p">
+                    <b>Désactivé par défaut</b> : les liens et « ‹ Retour » suffisent pour naviguer.
+                  </span>
                 </InfoTip>
               </label>
               <label className="flex items-center gap-2 text-[14px]">
@@ -558,8 +585,12 @@ function SettingsForm({ tab, settings }: { tab: ConfigTab; settings: Settings })
                 />
                 Bouton « Recalculer » dans Planifier
                 <InfoTip>
-                  Refait la proposition du moteur avec les données du moment ; tes choix sont gardés. Masqué
-                  par défaut : la proposition est faite une fois, le lundi.
+                  <span className="tip-p">
+                    Refait la proposition du moteur avec les données du moment ; <b>tes choix sont gardés</b>.
+                  </span>
+                  <span className="tip-p">
+                    Masqué par défaut : la proposition est faite une fois, le lundi.
+                  </span>
                 </InfoTip>
               </label>
             </div>
@@ -579,10 +610,17 @@ function SettingsForm({ tab, settings }: { tab: ConfigTab; settings: Settings })
               </>
             }
           >
-            <div className="cfg-grid">
+            <div className="cfg-grid cfg-grid-3 cfg-short">
               <Field
                 label="Récurrentes « plus tard » au-delà de (jours)"
-                info="Une tâche récurrente dont la deadline est plus loin quitte la liste principale pour l'encadré « Récurrentes plus tard »."
+                info={
+                  <>
+                    <span className="tip-p">
+                      Une tâche récurrente dont la deadline est <b>plus loin</b> quitte la liste principale
+                      pour l'encadré « Récurrentes plus tard ».
+                    </span>
+                  </>
+                }
               >
                 {num('inbox.recurring_horizon_days', { min: 0, max: 365 })}
               </Field>
@@ -623,9 +661,10 @@ function SettingsForm({ tab, settings }: { tab: ConfigTab; settings: Settings })
                   Classe les tâches et construit la proposition de la semaine. <b>Déterministe</b> : mêmes
                   données, même proposition.
                 </span>
+                <span className="tip-f">score = (pV×V + pU×U + pR×R + pC×C + pA×A) ÷ durée en heures</span>
                 <span className="tip-p">
-                  Score d'une tâche = (V×Valeur + U×Urgence + R×Retard + C×Continuité + A×Âge) ÷ Durée. Chaque
-                  critère vaut de 0 à 1 ; le poids règle son importance, 0 l'ignore.
+                  Chaque critère vaut de 0 à 1 ; <b>son poids p</b> (ci-dessous) règle son importance, 0
+                  l'ignore. Score × 0,85 si le projet attend un autre projet.
                 </span>
               </>
             }
@@ -656,16 +695,36 @@ function SettingsForm({ tab, settings }: { tab: ConfigTab; settings: Settings })
               ))}
             </div>
             <span className="cfg-sub">Proposition</span>
-            <div className="cfg-grid">
+            <div className="cfg-grid cfg-short">
               <Field
                 label="Taille de la liste Bonus"
-                info="Tâches pré-placées en Bonus : les suivantes au score, hors budget. Tu peux les décocher. 0 = pas de Bonus proposé."
+                info={
+                  <>
+                    <span className="tip-p">
+                      Tâches pré-placées en Bonus : <b>les suivantes au score</b>, hors budget. Tu peux les
+                      décocher.
+                    </span>
+                    <span className="tip-p">
+                      <b>0</b> = pas de Bonus proposé.
+                    </span>
+                  </>
+                }
               >
                 {num('engine.bonus_count', { min: 0, max: 10 })}
               </Field>
               <Field
                 label="Projets dans « À considérer aussi »"
-                info="Autres projets actifs (hors projets du mois) montrés dans Planifier, les mieux notés d'abord. Les projets Santé / Famille en manque d'heures s'y ajoutent toujours."
+                info={
+                  <>
+                    <span className="tip-p">
+                      Autres projets actifs (hors projets du mois) montrés dans Planifier,{' '}
+                      <b>les mieux notés d'abord</b>.
+                    </span>
+                    <span className="tip-p">
+                      Les projets Santé / Famille en manque d'heures s'y ajoutent toujours.
+                    </span>
+                  </>
+                }
               >
                 {num('engine.consider_also_count', { min: 0, max: 20 })}
               </Field>
@@ -674,9 +733,18 @@ function SettingsForm({ tab, settings }: { tab: ConfigTab; settings: Settings })
           <Block
             id="cfg-alertes"
             title="Alertes de Planifier"
-            info="Les limites au-delà desquelles Planifier affiche une alerte. Rien n'est envoyé : les messages se règlent dans Notifications."
+            info={
+              <>
+                <span className="tip-p">
+                  Les limites au-delà desquelles <b>Planifier affiche une alerte</b>.
+                </span>
+                <span className="tip-p">
+                  Rien n'est envoyé : les messages se règlent dans <u>Notifications</u>.
+                </span>
+              </>
+            }
           >
-            <div className="cfg-grid">
+            <div className="cfg-grid cfg-short">
               <Field
                 label="Projets du mois en même temps (au-delà, alerte)"
                 info="Planifier › Mois alerte au-delà : l'effort se disperse."
@@ -703,7 +771,16 @@ function SettingsForm({ tab, settings }: { tab: ConfigTab; settings: Settings })
               </Field>
               <Field
                 label="Idées : proposer à la purge après (mois)"
-                info="Âge à partir duquel une idée jamais promue serait proposée à l'abandon. Pas encore utilisé : réglage gardé pour la revue trimestrielle."
+                info={
+                  <>
+                    <span className="tip-p">
+                      Âge à partir duquel une idée jamais promue serait proposée à l'abandon.
+                    </span>
+                    <span className="tip-p">
+                      <b>Pas encore utilisé</b> : réglage gardé pour la revue trimestrielle.
+                    </span>
+                  </>
+                }
               >
                 {num('ideas.purge_after_months', { min: 1, max: 120 })}
               </Field>
@@ -721,7 +798,7 @@ function SettingsForm({ tab, settings }: { tab: ConfigTab; settings: Settings })
               </>
             }
           >
-            <div className="cfg-grid">
+            <div className="cfg-grid cfg-short">
               <Field label="Sous-productif en dessous de (%)">
                 {num('report.rhythm_low_pct', { min: 0, max: 200 })}
               </Field>
@@ -735,10 +812,19 @@ function SettingsForm({ tab, settings }: { tab: ConfigTab; settings: Settings })
             title="Expériences"
             info="Vivre des expériences chaque mois : la cible et la couleur du badge qui les signale."
           >
-            <div className="cfg-grid">
+            <div className="cfg-grid cfg-short">
               <Field
                 label="Cible par mois"
-                info="Expériences à vivre chaque mois civil. En dessous : alerte dans Planifier, indicateur orange ou rouge dans les rapports."
+                info={
+                  <>
+                    <span className="tip-p">
+                      Expériences à vivre <b>chaque mois civil</b>.
+                    </span>
+                    <span className="tip-p">
+                      En dessous : alerte dans Planifier, indicateur orange ou rouge dans les rapports.
+                    </span>
+                  </>
+                }
               >
                 {num('experience.target', { min: 0, max: 50 })}
               </Field>
@@ -761,7 +847,7 @@ function SettingsForm({ tab, settings }: { tab: ConfigTab; settings: Settings })
             title="Calendrier"
             info="Quand Mémento prépare la semaine et fige les rapports. Toutes les heures sont celles de Paris."
           >
-            <div className="cfg-grid">
+            <div className="cfg-grid cfg-grid-3 cfg-short">
               <Field
                 label="Plan de la semaine : jour"
                 info="Moment où la semaine passée est close (tâches non faites reportées) et la nouvelle proposée."
@@ -792,8 +878,15 @@ function SettingsForm({ tab, settings }: { tab: ConfigTab; settings: Settings })
                 />
               </Field>
               <Field
-                label="Rapport de la semaine : heure (dimanche)"
-                info="Figé le dimanche à cette heure, week-end compris. Serveur arrêté : rattrapé dans la semaine qui suit."
+                label="Rapport de la semaine (dimanche)"
+                info={
+                  <>
+                    <span className="tip-p">
+                      Figé <b>le dimanche à cette heure</b>, week-end compris.
+                    </span>
+                    <span className="tip-p">Serveur arrêté : rattrapé dans la semaine qui suit.</span>
+                  </>
+                }
               >
                 <input
                   type="time"
@@ -802,7 +895,24 @@ function SettingsForm({ tab, settings }: { tab: ConfigTab; settings: Settings })
                 />
               </Field>
               <Field
-                label="Rapports du mois et du trimestre : heure"
+                label="Bilan du soir"
+                info={
+                  <>
+                    Heure de Paris. Le bilan couvre <b>les 24 h</b> depuis le précédent. Rien le dimanche, et
+                    le samedi seulement si tu as fait quelque chose.
+                  </>
+                }
+              >
+                <input
+                  type="time"
+                  value={s['notify.daily_recap'].time}
+                  onChange={(e) =>
+                    setS({ ...s, 'notify.daily_recap': { ...s['notify.daily_recap'], time: e.target.value } })
+                  }
+                />
+              </Field>
+              <Field
+                label="Rapports du mois et du trimestre"
                 info="Le 1er du mois, et le 1er jour du trimestre. Serveur arrêté : rattrapés au redémarrage."
               >
                 <input
@@ -844,7 +954,7 @@ function SettingsForm({ tab, settings }: { tab: ConfigTab; settings: Settings })
                 <textarea
                   value={s[k]}
                   onChange={(e) => setS({ ...s, [k]: e.target.value })}
-                  style={{ minHeight: 140 }}
+                  style={{ minHeight: 280 }}
                 />
               </Field>
             ))}
@@ -852,24 +962,7 @@ function SettingsForm({ tab, settings }: { tab: ConfigTab; settings: Settings })
         </Block>
       )}
       {tab === 'ia' && <AiConfig s={s} setS={setS} aiKey={aiKey} setAiKey={setAiKey} />}
-      <div
-        className="flex items-center gap-3"
-        style={{
-          position: 'sticky',
-          bottom: 0,
-          zIndex: 5,
-          padding: '10px 0',
-          background: 'var(--bg)',
-          borderTop: '1px solid var(--border)',
-        }}
-      >
-        <button type="button" className="btn btn-primary" onClick={submit} disabled={save.isPending}>
-          Enregistrer
-        </button>
-        <span className="text-[13px]" style={{ color: 'var(--text-faint)' }}>
-          {dirty ? 'Des réglages de cet onglet ne sont pas enregistrés.' : 'Tout est enregistré.'}
-        </span>
-      </div>
+      <SaveBar dirty={dirty} busy={save.isPending} onSave={submit} />
       {tab === 'general' && (
         <Block
           id="cfg-donnees"
@@ -957,8 +1050,10 @@ function DomainsConfig() {
   const changed = dl.domains.filter(
     (d) => drafts[d.id] && JSON.stringify(drafts[d.id]) !== JSON.stringify(fieldsOf(d)),
   );
-  const save = useAction(() => Promise.all(changed.map((d) => patch(`/domains/${d.id}`, drafts[d.id]))), {
-    toast: 'Domaines enregistrés.',
+  // D-203: saved by the bar at the bottom of the tab.
+  useSaveEntry('domains', {
+    dirty: changed.length > 0,
+    save: () => Promise.all(changed.map((d) => patch(`/domains/${d.id}`, drafts[d.id]))),
   });
   const create = useAction(
     (body: { name: string; colorLight: string; colorDark: string }) => post('/domains', body),
@@ -985,6 +1080,41 @@ function DomainsConfig() {
     <>
       <Section
         id="cfg-domaines"
+        className="cfg-block"
+        title="Nouveau domaine"
+        info={
+          <>
+            <span className="tip-p">
+              <b>Une liste courte et stable</b> : ajoute un domaine après réflexion.
+            </span>
+            <span className="tip-p">Il arrive en dernier ; glisse-le ensuite à son rang.</span>
+          </>
+        }
+      >
+        <form
+          className="flex flex-wrap gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (name.trim())
+              create.mutate(
+                { name: name.trim(), colorLight: '#7A7A75', colorDark: '#9A9A94' },
+                { onSuccess: () => setName('') },
+              );
+          }}
+        >
+          <input
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="Nom du domaine"
+            aria-label="Nom du nouveau domaine"
+            style={{ flex: '1 1 260px' }}
+          />
+          <button type="submit" className="btn btn-primary" disabled={!name.trim()}>
+            Ajouter
+          </button>
+        </form>
+      </Section>
+      <Section
         className="cfg-block"
         title="Domaines de vie"
         aside="glisser pour changer l'ordre de priorité"
@@ -1033,14 +1163,6 @@ function DomainsConfig() {
           </DndContext>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={() => save.mutate(undefined)}
-            disabled={!changed.length || save.isPending}
-          >
-            Enregistrer
-          </button>
           <button type="button" className="btn" onClick={proposeWeights}>
             Recalculer les poids depuis l'ordre
           </button>
@@ -1050,38 +1172,10 @@ function DomainsConfig() {
               nombre de domaines (avec 8 : 0,875 … 0,125).
             </span>
             <span className="tip-p">
-              Pratique après avoir réordonné. Ajuste ensuite à la main si besoin, puis « Enregistrer ».
+              Pratique après avoir réordonné. Ajuste ensuite à la main si besoin, puis « Enregistrer » en bas.
             </span>
           </InfoTip>
         </div>
-      </Section>
-      <Section
-        className="cfg-block"
-        title="Nouveau domaine"
-        info="Une liste courte et stable : ajoute un domaine après réflexion. Il arrive en dernier ; glisse-le ensuite à son rang."
-      >
-        <form
-          className="flex flex-wrap gap-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (name.trim())
-              create.mutate(
-                { name: name.trim(), colorLight: '#7A7A75', colorDark: '#9A9A94' },
-                { onSuccess: () => setName('') },
-              );
-          }}
-        >
-          <input
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="Nom du domaine"
-            aria-label="Nom du nouveau domaine"
-            style={{ flex: '1 1 260px' }}
-          />
-          <button type="submit" className="btn btn-primary" disabled={!name.trim()}>
-            Ajouter
-          </button>
-        </form>
       </Section>
     </>
   );
@@ -1154,8 +1248,24 @@ function GroupsConfig() {
     onSuccess: () => setName(''),
     toast: 'Groupe créé.',
   });
-  const update = useAction(({ id, body }: { id: string; body: object }) => patch(`/groups/${id}`, body), {
-    toast: 'Groupe enregistré.',
+  // D-203: names and domains are drafts, saved by the bar at the bottom of the tab.
+  const [drafts, setDrafts] = useState<Record<string, { name: string; domainId: string }>>({});
+  const draftOf = (g: { id: string; name: string; domainId: string }) =>
+    drafts[g.id] ?? { name: g.name, domainId: g.domainId };
+  const changedGroups = (groups.data ?? []).filter((g) => {
+    const d = drafts[g.id];
+    return d && (d.name.trim() !== g.name || d.domainId !== g.domainId);
+  });
+  useEffect(() => setDrafts({}), [groups.data]);
+  useSaveEntry('groups', {
+    dirty: changedGroups.length > 0,
+    valid: changedGroups.every((g) => drafts[g.id].name.trim() !== ''),
+    save: () =>
+      Promise.all(
+        changedGroups.map((g) =>
+          patch(`/groups/${g.id}`, { name: drafts[g.id].name.trim(), domainId: drafts[g.id].domainId }),
+        ),
+      ),
   });
   const remove = useAction((id: string) => del(`/groups/${id}`), { toast: 'Groupe supprimé.' });
   const [sortBy, setSortBy] = useState<'domain' | 'alpha'>('domain');
@@ -1169,13 +1279,45 @@ function GroupsConfig() {
       <Section
         id="cfg-groupes"
         className="cfg-block"
+        title="Nouveau groupe"
+        info="Choisis le domaine auquel le groupe appartient : ses projets en héritent."
+      >
+        <form
+          className="flex flex-wrap gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (name.trim() && domainId) create.mutate(undefined);
+          }}
+        >
+          <input
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="Nom du groupe"
+            aria-label="Nom du nouveau groupe"
+            style={{ flex: '1 1 200px' }}
+          />
+          <select value={domainId} onChange={(e) => setDomainId(e.target.value)} aria-label="Domaine">
+            <option value="">Domaine…</option>
+            {dl.domains.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.name}
+              </option>
+            ))}
+          </select>
+          <button type="submit" className="btn btn-primary" disabled={!name.trim() || !domainId}>
+            Créer
+          </button>
+        </form>
+      </Section>
+      <Section
+        className="cfg-block"
         title="Groupes"
         aside="rangement libre · un groupe = un domaine"
         info={
           <>
             <span className="tip-p">
               Les groupes rangent les projets. <b>Chaque groupe appartient à un domaine</b> ; un projet tire
-              ses domaines de ses groupes (3 au plus).
+              ses domaines de ses groupes.
             </span>
             <span className="tip-p">
               Un groupe qui contient encore des projets ne peut pas être supprimé.
@@ -1214,16 +1356,16 @@ function GroupsConfig() {
               <div className="row-line flex flex-wrap items-center gap-3" style={{ padding: '8px 12px' }}>
                 <span className="dot" style={{ background: dl.color(g.domainId) }} />
                 <input
-                  defaultValue={g.name}
+                  value={draftOf(g).name}
                   aria-label="Nom du groupe"
-                  onBlur={(e) =>
-                    e.target.value !== g.name && update.mutate({ id: g.id, body: { name: e.target.value } })
-                  }
+                  onChange={(e) => setDrafts({ ...drafts, [g.id]: { ...draftOf(g), name: e.target.value } })}
                   style={{ flex: '1 1 180px' }}
                 />
                 <select
-                  value={g.domainId}
-                  onChange={(e) => update.mutate({ id: g.id, body: { domainId: e.target.value } })}
+                  value={draftOf(g).domainId}
+                  onChange={(e) =>
+                    setDrafts({ ...drafts, [g.id]: { ...draftOf(g), domainId: e.target.value } })
+                  }
                   aria-label="Domaine"
                 >
                   {dl.domains.map((d) => (
@@ -1248,38 +1390,6 @@ function GroupsConfig() {
             </Fragment>
           ))}
         </div>
-      </Section>
-      <Section
-        className="cfg-block"
-        title="Nouveau groupe"
-        info="Choisis le domaine auquel le groupe appartient : ses projets en héritent."
-      >
-        <form
-          className="flex flex-wrap gap-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (name.trim() && domainId) create.mutate(undefined);
-          }}
-        >
-          <input
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="Nom du groupe"
-            aria-label="Nom du nouveau groupe"
-            style={{ flex: '1 1 200px' }}
-          />
-          <select value={domainId} onChange={(e) => setDomainId(e.target.value)} aria-label="Domaine">
-            <option value="">Domaine…</option>
-            {dl.domains.map((d) => (
-              <option key={d.id} value={d.id}>
-                {d.name}
-              </option>
-            ))}
-          </select>
-          <button type="submit" className="btn btn-primary" disabled={!name.trim() || !domainId}>
-            Créer
-          </button>
-        </form>
       </Section>
     </>
   );
@@ -1325,8 +1435,8 @@ function AccessConfig() {
       info={
         <>
           <span className="tip-p">
-            <b>Un jeton par agent</b> (claude, n8n…) : ses changements apparaissent sous « ai:nom » dans
-            le Journal.
+            <b>Un jeton par agent</b> (claude, n8n…) : ses changements apparaissent sous « ai:nom » dans le
+            Journal.
           </span>
           <span className="tip-li">
             <b>Lecture seule</b> : consulter ;
@@ -1495,6 +1605,110 @@ type NotifyStatus = {
 };
 
 /** D-77: « Bilan du jour » on Telegram — time, bot token (written, never read back), chat, preview, test sending. */
+const NOTICES: [keyof Settings['notify.channels'], string, (s: Settings) => string, ReactNode][] = [
+  [
+    'daily',
+    'Bilan du soir',
+    (s) => `Chaque soir · ${s['notify.daily_recap'].time}`,
+    <>
+      <span className="tip-p">
+        Une phrase sur les grandes réalisations, l'avancée de la semaine, les semaines d'affilée et le volume
+        des 4 dernières, puis <b>les tâches faites</b>. Un jour sans tâche faite : un encouragement et ce qui
+        compte ces prochains jours.
+      </span>
+      <span className="tip-li">
+        <b>Samedi</b> : seulement si tu as fait quelque chose, sans chiffres ;
+      </span>
+      <span className="tip-li">
+        <b>Dimanche</b> : rien, le rapport de la semaine arrive le soir.
+      </span>
+    </>,
+  ],
+  [
+    'week',
+    'Rapport de la semaine',
+    (s) => `Dimanche · ${s['schedule.week_report'].time}`,
+    'Le verdict du rapport et son lien, dès qu’il est figé.',
+  ],
+  [
+    'month',
+    'Rapport du mois',
+    (s) => `Le 1er · ${s['schedule.reports'].time}`,
+    'Le verdict du rapport et son lien.',
+  ],
+  [
+    'quarter',
+    'Rapport du trimestre',
+    (s) => `1er jour du trimestre · ${s['schedule.reports'].time}`,
+    'Le verdict du rapport et son lien.',
+  ],
+];
+
+/** D-200: one row per notice, one column per channel. */
+function ChannelsTable({
+  s,
+  setS,
+  app,
+  telegram,
+}: {
+  s: Settings;
+  setS: (s: Settings) => void;
+  app: boolean;
+  telegram: boolean;
+}) {
+  const ch = s['notify.channels'];
+  const set = (k: keyof typeof ch, c: 'app' | 'telegram', on: boolean) =>
+    setS({ ...s, 'notify.channels': { ...ch, [k]: { ...ch[k], [c]: on } } });
+  const head = (label: string, ready: boolean, hint: string) => (
+    <th className="cfg-th-center" title={ready ? undefined : hint}>
+      {label}
+      {!ready && (
+        <span className="block text-[11px] font-normal" style={{ color: 'var(--text-faint)' }}>
+          pas prêt
+        </span>
+      )}
+    </th>
+  );
+  return (
+    <div className="overflow-x-auto">
+      <table className="cfg-table">
+        <thead>
+          <tr>
+            <th>Notification</th>
+            <th>Quand</th>
+            {head('Appli', app, 'Aucun appareil abonné : active l’application plus bas.')}
+            {head('Telegram', telegram, 'Telegram n’est pas configuré : voir plus bas.')}
+          </tr>
+        </thead>
+        <tbody>
+          {NOTICES.map(([k, label, when, info]) => (
+            <tr key={k}>
+              <td>
+                <span className="flex items-center gap-1.5">
+                  {label}
+                  <InfoTip>{info}</InfoTip>
+                </span>
+              </td>
+              <td style={{ color: 'var(--text-muted)' }}>{when(s)}</td>
+              {(['app', 'telegram'] as const).map((c) => (
+                <td key={c} className="cfg-th-center">
+                  <input
+                    type="checkbox"
+                    aria-label={`${label} : ${c === 'app' ? 'Appli' : 'Telegram'}`}
+                    checked={ch[k][c]}
+                    disabled={c === 'app' ? !app : !telegram}
+                    onChange={(e) => set(k, c, e.target.checked)}
+                  />
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 function NotifyConfig({
   s,
   setS,
@@ -1570,48 +1784,35 @@ function NotifyConfig({
       <Block
         id="cfg-messages"
         title="Ce que tu reçois"
-        info="Les messages que Mémento t'envoie. Chacun part sur tous les canaux prêts : cet appareil, Telegram."
+        info={
+          <>
+            <span className="tip-p">
+              Une ligne par message, <b>une case par canal</b> : cochée, le message passe par ce canal. Aucune
+              case cochée : le message n'est pas envoyé.
+            </span>
+            <span className="tip-p">
+              Les heures se règlent dans le bloc <u>Calendrier</u>. <b>Rien pendant les vacances.</b>
+            </span>
+            <span className="tip-p">
+              Un échec d'une tâche planifiée s'affiche toujours dans la cloche de l'appli.
+            </span>
+          </>
+        }
       >
-        <label className="flex items-center gap-2 text-[14px]">
-          <input type="checkbox" checked={r.enabled} onChange={(e) => setR({ enabled: e.target.checked })} />
-          Le bilan du soir
-          <InfoTip>
-            <span className="tip-p">
-              Une phrase qui résume les grandes réalisations, l'avancée de la semaine, les semaines d'affilée
-              et le volume des 4 dernières, puis les tâches faites. Un jour sans tâche faite : un
-              encouragement et ce qui compte ces prochains jours.
-            </span>
-            <span className="tip-p">
-              Le samedi, seulement si tu as fait quelque chose : un mot d'encouragement, sans chiffres. Rien
-              le dimanche : le rapport de la semaine arrive le soir (bloc Calendrier). Rien en vacances.
-            </span>
-          </InfoTip>
-        </label>
-        <div className="flex flex-wrap gap-4 items-end" style={{ paddingLeft: 24 }}>
-          <Field label="Heure d'envoi" hint="Heure de Paris. Le bilan couvre les 24 h depuis le précédent.">
-            <input type="time" value={r.time} onChange={(e) => setR({ time: e.target.value })} />
-          </Field>
-          <label className="flex items-center gap-2 text-[14px]" style={{ minHeight: 44 }}>
-            <input type="checkbox" checked={r.ai} onChange={(e) => setR({ ai: e.target.checked })} />
-            Rédigé par l'IA
-            <InfoTip>
-              Si l'IA est configurée (onglet IA › Connexion), elle écrit tout le message à partir des faits
-              calculés par Mémento, selon le prompt « Bilan du jour ». Sinon, ou en cas d'erreur, le rapport
-              simple est envoyé.
-            </InfoTip>
-          </label>
+        <div style={{ borderBottom: '1px solid var(--divider)', paddingBottom: 12 }}>
+          <ChannelsTable s={s} setS={setS} app={(st?.pushDevices ?? 0) > 0} telegram={!!telegramReady} />
         </div>
-        {/* User request 01/11/2026: a notice when the weekly, monthly or quarterly report is frozen. */}
         <label className="flex items-center gap-2 text-[14px]">
-          <input
-            type="checkbox"
-            checked={s['notify.reports']}
-            onChange={(e) => setS({ ...s, 'notify.reports': e.target.checked })}
-          />
-          Un rapport est prêt
+          <input type="checkbox" checked={r.ai} onChange={(e) => setR({ ai: e.target.checked })} />
+          Bilan du soir rédigé par l'IA
           <InfoTip>
-            Lundi matin pour la semaine, le 1er pour le mois, au début du trimestre : le verdict du rapport et
-            son lien. Rien pendant les vacances.
+            <span className="tip-p">
+              L'IA (onglet <u>IA › Connexion</u>) écrit le message à partir des faits calculés par Mémento,
+              selon le prompt « Bilan du jour ».
+            </span>
+            <span className="tip-p">
+              IA absente ou en erreur : <b>le rapport simple</b> part à la place.
+            </span>
           </InfoTip>
         </label>
         <Field
@@ -1637,7 +1838,7 @@ function NotifyConfig({
           <span className="text-[13px]" style={{ color: ready ? 'var(--ok)' : 'var(--text-faint)' }}>
             {ready
               ? `Envoyé sur : ${[telegramReady ? 'Telegram' : '', st?.pushDevices ? `${st.pushDevices} appareil(s)` : ''].filter(Boolean).join(' · ')}`
-              : 'Aucun canal prêt : active cet appareil ou Telegram ci-dessous'}
+              : 'Aucun canal prêt : active l’application sur un appareil, ou Telegram, ci-dessous'}
           </span>
         </div>
         {preview && (
@@ -1655,25 +1856,43 @@ function NotifyConfig({
       </Block>
       <Block
         id="cfg-appareil"
-        title="Canal : cet appareil"
-        info="Les messages arrivent en notification, comme une app. À activer sur chaque appareil (iPhone, iPad, PC)."
+        title="Canal : l'application"
+        info={
+          <>
+            <span className="tip-p">
+              Les messages cochés arrivent en <b>notification</b> sur chaque appareil abonné ; un toucher
+              ouvre la page.
+            </span>
+            <span className="tip-p">
+              <b>À activer sur chaque appareil</b> (iPhone, iPad, PC), depuis cet appareil. La liste montre
+              tous les appareils abonnés.
+            </span>
+          </>
+        }
       >
         <PushConfig />
       </Block>
       <Block
         id="cfg-telegram"
         title="Canal : Telegram"
-        info="Facultatif : les mêmes messages, dans une conversation avec ton bot Telegram."
+        info="Facultatif : les messages cochés, dans une conversation avec ton bot Telegram."
       >
-        <p className="m-0 text-[13px]" style={{ color: 'var(--text-muted)' }}>
-          Facultatif : les mêmes messages, dans une conversation avec ton bot.{' '}
-          <span style={{ color: telegramReady ? 'var(--ok)' : undefined }}>
-            {telegramReady ? '✓ Telegram prêt.' : 'Jeton et chat à enregistrer.'}
-          </span>
+        <p className="m-0 text-[13px]" style={{ color: telegramReady ? 'var(--ok)' : 'var(--text-muted)' }}>
+          {telegramReady ? '✓ Telegram prêt.' : 'Jeton et chat à enregistrer.'}
         </p>
         <Field
           label="Jeton du bot"
-          info="Dans Telegram, écris à @BotFather, commande /newbot : il te donne un jeton du type 123456789:ABC… Gardé dans la base de Mémento, jamais réaffiché ni exporté."
+          info={
+            <>
+              <span className="tip-p">
+                Dans Telegram, écris à <b>@BotFather</b>, commande <code>/newbot</code> : il te donne un jeton
+                du type <code>123456789:ABC…</code>
+              </span>
+              <span className="tip-p">
+                Gardé dans la base de Mémento, <b>jamais réaffiché ni exporté</b>.
+              </span>
+            </>
+          }
         >
           <div className="flex gap-2 items-center flex-wrap">
             <input
@@ -1691,7 +1910,7 @@ function NotifyConfig({
               style={{ flex: '1 1 260px' }}
             />
             {st?.tokenSource === 'saisie' && !botToken && (
-              <button type="button" className="btn btn-sm" onClick={clearToken}>
+              <button type="button" className="btn" onClick={clearToken}>
                 Effacer le jeton
               </button>
             )}
@@ -1699,7 +1918,17 @@ function NotifyConfig({
         </Field>
         <Field
           label="Chat"
-          info="Ouvre ton bot dans Telegram et envoie-lui /start, enregistre le jeton, puis clique « Trouver mon chat »."
+          info={
+            <>
+              <span className="tip-li">
+                ouvre ton bot dans Telegram et envoie-lui <code>/start</code> ;
+              </span>
+              <span className="tip-li">enregistre le jeton ;</span>
+              <span className="tip-li">
+                clique <b>« Trouver mon chat »</b>.
+              </span>
+            </>
+          }
         >
           <div className="flex gap-2 items-center flex-wrap">
             <input
@@ -1934,113 +2163,145 @@ function AiConfig({
           </>
         }
       >
-        <Field label="Fournisseur">
-          <select
-            value={provider}
-            onChange={(e) => changeProvider(e.target.value as Settings['ai.provider'])}
-          >
-            {AI_PROVIDER_OPTIONS.map(([v, l]) => (
-              <option key={v} value={v}>
-                {l}
-              </option>
-            ))}
-          </select>
-        </Field>
-        {provider !== 'none' && (
-          <>
-            <Field
-              label="URL de l'API"
-              info="Pré-remplie avec l'adresse du fournisseur. À changer pour Ollama en Docker (ex. http://192.168.1.10:11434/v1) ou un autre serveur compatible OpenAI."
+        <div className="cfg-grid">
+          <Field label="Fournisseur">
+            <select
+              value={provider}
+              onChange={(e) => changeProvider(e.target.value as Settings['ai.provider'])}
             >
-              <input
-                value={s['ai.base_url']}
-                onChange={(e) => set('ai.base_url', e.target.value.trim())}
-                placeholder={defaultUrl || 'https://…/v1'}
-              />
-            </Field>
-            <Field
-              label="Clé d'API"
-              info={
-                provider === 'openrouter'
-                  ? 'Créée sur openrouter.ai › Keys (commence par sk-or-). Gardée dans la base de Mémento, jamais réaffichée ni exportée.'
-                  : provider === 'ollama'
-                    ? 'Inutile pour un Ollama local.'
-                    : 'Gardée dans la base de Mémento, jamais réaffichée ni exportée.'
-              }
-            >
-              <div className="flex gap-2 items-center flex-wrap">
+              {AI_PROVIDER_OPTIONS.map(([v, l]) => (
+                <option key={v} value={v}>
+                  {l}
+                </option>
+              ))}
+            </select>
+          </Field>
+          {provider !== 'none' && (
+            <>
+              <Field
+                label="URL de l'API"
+                info={
+                  <>
+                    <span className="tip-p">
+                      <b>Pré-remplie</b> avec l'adresse du fournisseur.
+                    </span>
+                    <span className="tip-p">
+                      À changer pour Ollama en Docker (ex. <code>http://192.168.1.10:11434/v1</code>) ou un
+                      autre serveur compatible OpenAI.
+                    </span>
+                  </>
+                }
+              >
                 <input
-                  type="password"
-                  autoComplete="off"
-                  value={aiKey}
-                  onChange={(e) => setAiKey(e.target.value)}
-                  placeholder={
-                    storedKey
-                      ? `Clé enregistrée (${st?.keyHint}) — en saisir une autre pour la remplacer`
-                      : envKey
-                        ? `Clé lue dans ${st?.keyEnv} (${st?.keyHint})`
-                        : 'Coller la clé ici'
-                  }
-                  style={{ flex: '1 1 260px' }}
+                  value={s['ai.base_url']}
+                  onChange={(e) => set('ai.base_url', e.target.value.trim())}
+                  placeholder={defaultUrl || 'https://…/v1'}
                 />
-                {storedKey && !aiKey && (
-                  <button type="button" className="btn btn-sm" onClick={clearKey}>
-                    Effacer la clé
-                  </button>
+              </Field>
+              <Field
+                label="Clé d'API"
+                info={
+                  provider === 'openrouter' ? (
+                    <>
+                      <span className="tip-p">
+                        Créée sur <u>openrouter.ai › Keys</u> (commence par <code>sk-or-</code>).
+                      </span>
+                      <span className="tip-p">
+                        Gardée dans la base de Mémento, <b>jamais réaffichée ni exportée</b>.
+                      </span>
+                    </>
+                  ) : provider === 'ollama' ? (
+                    'Inutile pour un Ollama local.'
+                  ) : (
+                    'Gardée dans la base de Mémento, jamais réaffichée ni exportée.'
+                  )
+                }
+              >
+                <div className="flex gap-2 items-center flex-wrap">
+                  <input
+                    type="password"
+                    autoComplete="off"
+                    value={aiKey}
+                    onChange={(e) => setAiKey(e.target.value)}
+                    placeholder={
+                      storedKey
+                        ? `Clé enregistrée (${st?.keyHint}) — en saisir une autre pour la remplacer`
+                        : envKey
+                          ? `Clé lue dans ${st?.keyEnv} (${st?.keyHint})`
+                          : 'Coller la clé ici'
+                    }
+                    style={{ flex: '1 1 260px' }}
+                  />
+                  {storedKey && !aiKey && (
+                    <button type="button" className="btn" onClick={clearKey}>
+                      Effacer la clé
+                    </button>
+                  )}
+                </div>
+              </Field>
+              <Field
+                label="Modèle"
+                info={
+                  provider === 'openrouter' ? (
+                    <>
+                      <span className="tip-p">
+                        Clique <b>« Tester et charger les modèles »</b> pour choisir dans la liste (prix en $
+                        par million de jetons, entrée / sortie).
+                      </span>
+                      <span className="tip-li">les modèles qui rendent un JSON structuré sont en tête ;</span>
+                      <span className="tip-li">
+                        identifiant au format <code>fournisseur/modèle</code>.
+                      </span>
+                    </>
+                  ) : (
+                    "Clique « Tester et charger les modèles » pour choisir dans la liste, ou saisis l'identifiant exact du modèle."
+                  )
+                }
+              >
+                {modelOptions.length > 0 ? (
+                  <SearchSelect
+                    value={s['ai.model']}
+                    onChange={(v) => set('ai.model', v)}
+                    options={
+                      s['ai.model'] && !modelOptions.some((o) => o.value === s['ai.model'])
+                        ? [
+                            { value: s['ai.model'], label: s['ai.model'], hint: 'absent de la liste' },
+                            ...modelOptions,
+                          ]
+                        : modelOptions
+                    }
+                    placeholder="Rechercher un modèle…"
+                    ariaLabel="Modèle"
+                  />
+                ) : (
+                  <input
+                    value={s['ai.model']}
+                    onChange={(e) => set('ai.model', e.target.value.trim())}
+                    placeholder={
+                      provider === 'anthropic'
+                        ? 'claude-opus-5-5'
+                        : provider === 'openrouter'
+                          ? 'ex. anthropic/claude-opus-5.5'
+                          : 'identifiant du modèle'
+                    }
+                  />
+                )}
+              </Field>
+              <div className="flex flex-col gap-1 cfg-wide">
+                <button type="button" className="btn self-start" onClick={runCheck} disabled={checking}>
+                  {checking ? <AiDots /> : null}
+                  {checking ? 'Test en cours…' : 'Tester et charger les modèles'}
+                </button>
+                {check && (
+                  <span className="text-[14px]" style={{ color: 'var(--ok, #2E7D4F)' }}>
+                    ✓ Connexion réussie{check.info ? ` : ${check.info}` : '.'} {check.models.length} modèles
+                    disponibles.
+                  </span>
                 )}
               </div>
-            </Field>
-            <div className="flex flex-col gap-1">
-              <button type="button" className="btn self-start" onClick={runCheck} disabled={checking}>
-                {checking ? <AiDots /> : null}
-                {checking ? 'Test en cours…' : 'Tester et charger les modèles'}
-              </button>
-              {check && (
-                <span className="text-[14px]" style={{ color: 'var(--ok, #2E7D4F)' }}>
-                  ✓ Connexion réussie{check.info ? ` : ${check.info}` : '.'} {check.models.length} modèles
-                  disponibles.
-                </span>
-              )}
-            </div>
-            <Field
-              label="Modèle"
-              info={
-                provider === 'openrouter'
-                  ? 'Clique « Tester et charger les modèles » pour choisir dans la liste (prix en $ par million de jetons, entrée / sortie). Les modèles capables de rendre un JSON structuré sont en tête. Identifiant au format « fournisseur/modèle ».'
-                  : "Clique « Tester et charger les modèles » pour choisir dans la liste, ou saisis l'identifiant exact du modèle."
-              }
-            >
-              {modelOptions.length > 0 ? (
-                <SearchSelect
-                  value={s['ai.model']}
-                  onChange={(v) => set('ai.model', v)}
-                  options={
-                    s['ai.model'] && !modelOptions.some((o) => o.value === s['ai.model'])
-                      ? [
-                          { value: s['ai.model'], label: s['ai.model'], hint: 'absent de la liste' },
-                          ...modelOptions,
-                        ]
-                      : modelOptions
-                  }
-                  placeholder="Rechercher un modèle…"
-                  ariaLabel="Modèle"
-                />
-              ) : (
-                <input
-                  value={s['ai.model']}
-                  onChange={(e) => set('ai.model', e.target.value.trim())}
-                  placeholder={
-                    provider === 'anthropic'
-                      ? 'claude-opus-5-5'
-                      : provider === 'openrouter'
-                        ? 'ex. anthropic/claude-opus-5.5'
-                        : 'identifiant du modèle'
-                  }
-                />
-              )}
-            </Field>
-          </>
-        )}
+            </>
+          )}
+        </div>
         {st && (
           <p
             className="m-0 text-[14px]"
@@ -2084,7 +2345,7 @@ function AiConfig({
             <textarea
               value={s['ai.instructions']}
               onChange={(e) => set('ai.instructions', e.target.value)}
-              style={{ minHeight: 140 }}
+              style={{ minHeight: 320 }}
             />
           </Field>
           <Field
@@ -2106,7 +2367,7 @@ function AiConfig({
             <textarea
               value={s['method.text']}
               onChange={(e) => set('method.text', e.target.value)}
-              style={{ minHeight: 140 }}
+              style={{ minHeight: 320 }}
               placeholder={'- Un objectif est SMART.\n- Un projet tient en un mois, sinon le découper.'}
             />
           </Field>
@@ -2143,7 +2404,7 @@ function AiConfig({
                 {info}
               </span>
               <div className="flex flex-col gap-1 pt-2">
-                <textarea value={s[k]} onChange={(e) => set(k, e.target.value)} style={{ minHeight: 160 }} />
+                <textarea value={s[k]} onChange={(e) => set(k, e.target.value)} style={{ minHeight: 360 }} />
                 {st &&
                   s[k] !==
                     st.defaultPrompts[k.slice('ai.prompt.'.length) as keyof typeof st.defaultPrompts] && (
@@ -2313,7 +2574,14 @@ function AccountConfig() {
         id="cfg-compte"
         className="cfg-block"
         title="Identifiant"
-        info="Le nom pour te connecter à l'interface web. Il ne change rien aux données ni au Journal : tes actions restent signées « moi »."
+        info={
+          <>
+            <span className="tip-p">Le nom pour te connecter à l'interface web.</span>
+            <span className="tip-p">
+              Il ne change rien aux données ni au Journal : tes actions restent signées <b>« moi »</b>.
+            </span>
+          </>
+        }
       >
         <form
           className="flex flex-wrap gap-2 items-end"

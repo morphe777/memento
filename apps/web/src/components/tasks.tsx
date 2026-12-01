@@ -708,7 +708,15 @@ function TaskForm({ t, onClose }: { t: TaskDetail; onClose: () => void }) {
       {t.status === 'done' && (
         <Field
           label="Faite le"
-          info="Pour une tâche cochée après coup : comme si tu l'avais cochée à ce moment-là (heure de Paris). Les rapports déjà figés ne changent pas."
+          info={
+            <>
+              <span className="tip-p">
+                Pour une tâche cochée après coup : <b>comme si tu l'avais cochée à ce moment-là</b> (heure de
+                Paris).
+              </span>
+              <span className="tip-p">Les rapports déjà figés ne changent pas.</span>
+            </>
+          }
         >
           <input
             type="datetime-local"
@@ -721,7 +729,17 @@ function TaskForm({ t, onClose }: { t: TaskDetail; onClose: () => void }) {
       {t.status === 'done' && (
         <Field
           label="Temps réellement passé"
-          info="Si la tâche a pris plus (ou moins) que prévu : 1h30, 4h, 45min… Vide = comme prévu. Les rapports comptent ce temps-là et comparent estimation et réel."
+          info={
+            <>
+              <span className="tip-p">
+                Si la tâche a pris plus (ou moins) que prévu : <code>1h30</code>, <code>4h</code>,{' '}
+                <code>45min</code>… <b>Vide = comme prévu.</b>
+              </span>
+              <span className="tip-p">
+                Les rapports comptent ce temps-là et comparent estimation et réel.
+              </span>
+            </>
+          }
         >
           <input
             value={f.actual}

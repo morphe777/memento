@@ -304,6 +304,7 @@ export function logDoneTask(ctx: Ctx, input: TaskCreate) {
   return tx(ctx, () => {
     const { actualMin, ...rest } = input;
     const created = createTask(ctx, rest);
+    ctx.db.update(task).set({ loggedDone: true }).where(eq(task.id, created.id)).run(); // D-202
     return completeTask(ctx, created.id, { actualMin: actualMin ?? null }).task;
   });
 }
@@ -314,7 +315,8 @@ export function uncompleteTask(ctx: Ctx, id: string) {
     if (before.status !== 'done') return getTask(ctx, id);
     ctx.db
       .update(task)
-      .set({ status: 'todo', doneAt: null, updatedAt: ctxNowIso(ctx) })
+      // D-202: reopened, a « Fait hors plan » trace becomes a task of its project.
+      .set({ status: 'todo', doneAt: null, loggedDone: false, updatedAt: ctxNowIso(ctx) })
       .where(eq(task.id, id))
       .run();
     audit(ctx, 'task', id, 'uncomplete', before, getTaskRow(ctx, id));

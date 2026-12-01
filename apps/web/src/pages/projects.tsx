@@ -968,8 +968,13 @@ function ProjectInfo({ p, onEdit }: { p: ProjectDetail; onEdit: () => void }) {
         >
           ✂ À découper : ses dates couvrent plus d'un mois.
           <InfoTip>
-            Un projet tient en un mois (sa boîte de temps). Plus long : découpe-le en plusieurs projets,
-            chacun avec son critère de succès. Rien n'est bloqué.
+            <span className="tip-p">
+              <b>Un projet tient en un mois</b> (sa boîte de temps).
+            </span>
+            <span className="tip-p">
+              Plus long : découpe-le en plusieurs projets, chacun avec son critère de succès. Rien n'est
+              bloqué.
+            </span>
           </InfoTip>
         </div>
       )}
@@ -978,9 +983,14 @@ function ProjectInfo({ p, onEdit }: { p: ProjectDetail; onEdit: () => void }) {
           <span className="label-caps flex items-center gap-1.5" style={{ fontSize: 11 }}>
             Projet complet ?
             <InfoTip>
-              Ce qu'un projet doit avoir pour être complet. Une idée peut passer « prêt » sans l'être : elle
-              est alors signalée « à compléter ». Seul un projet complet peut devenir projet du mois (actif).
-              Les dates sont facultatives : le mois sert de limite.
+              <span className="tip-p">Ce qu'un projet doit avoir pour être complet.</span>
+              <span className="tip-li">
+                Une idée peut passer « prêt » sans l'être : elle est signalée <b>« à compléter »</b> ;
+              </span>
+              <span className="tip-li">
+                <b>Seul un projet complet</b> peut devenir projet du mois (actif) ;
+              </span>
+              <span className="tip-li">les dates sont facultatives : le mois sert de limite.</span>
             </InfoTip>
           </span>
           {p.readiness.map((r) => (
@@ -1350,7 +1360,12 @@ export function ProjectEditPanel({
       />
       <Field
         label="Critère de succès (oui / non)"
-        info="Phrase vérifiable par oui ou non à la fin du projet. Obligatoire pour promouvoir une idée."
+        info={
+          <>
+            Une phrase vérifiable par <b>oui ou non</b> à la fin du projet. Obligatoire pour promouvoir une
+            idée.
+          </>
+        }
       >
         <WithWand
           ai={ai}
@@ -1374,13 +1389,28 @@ export function ProjectEditPanel({
           </Field>
           <Field
             label="Fin"
-            info="Facultative : le mois sert de limite au projet du mois. Si les deux dates sont posées, la fin doit suivre le début."
+            info={
+              <>
+                <b>Facultative</b> : le mois sert de limite au projet du mois. Avec deux dates, la fin suit le
+                début ; plus d'un mois d'écart : ✂ « à découper ».
+              </>
+            }
           >
             <DateInput value={f.dueDate} onChange={(v) => set('dueDate', v)} />
           </Field>
           <Field
             label="Récurrence"
-            info="Projet qui revient (compta du mois, entretien annuel…) : une fois terminé, Mémento le recrée avec ses tâches (toutes à faire) et le prévoit pour la période suivante. Pour arrêter, retire la récurrence sur la nouvelle occurrence."
+            info={
+              <>
+                <span className="tip-p">Un projet qui revient (compta du mois, entretien annuel…).</span>
+                <span className="tip-li">
+                  <b>Terminé</b> (réussi ou non) : Mémento le recrée avec ses tâches à faire, pour la période
+                  suivante ;
+                </span>
+                <span className="tip-li">la nouvelle occurrence attend la précédente.</span>
+                <span className="tip-p">Pour arrêter : retire la récurrence sur la nouvelle occurrence.</span>
+              </>
+            }
           >
             <select
               value={f.recurrence}
@@ -1408,7 +1438,17 @@ export function ProjectEditPanel({
           </Field>
           <Field
             label="Importance"
-            info="Priorité propre au projet, indépendante du domaine : Haute ×1,5, Normale ×1, Basse ×0,5 sur la valeur du score. Un projet Santé « basse » peut ainsi passer après un projet Famille « haute »."
+            info={
+              <>
+                <span className="tip-p">
+                  Priorité propre au projet, indépendante du domaine. Sur la Valeur du score :
+                </span>
+                <span className="tip-f">Haute ×1,5 · Normale ×1 · Basse ×0,5</span>
+                <span className="tip-p">
+                  Un projet Santé « basse » peut ainsi passer après un projet Famille « haute ».
+                </span>
+              </>
+            }
           >
             <select
               value={f.importance}
@@ -1423,14 +1463,25 @@ export function ProjectEditPanel({
         <div className="field">
           <span className="flex items-center gap-1.5">
             Groupes
-            <InfoTip>Au moins un groupe. Les domaines du projet viennent de ses groupes.</InfoTip>
+            <InfoTip>
+              <b>Au moins un groupe</b>. Les domaines du projet viennent de ses groupes.
+            </InfoTip>
           </span>
           <GroupPicker value={groupIds} onChange={setGroupIds} />
         </div>
         {domains.length > 1 && (
           <Field
             label="Domaine principal"
-            info="Le domaine principal donne sa couleur au projet et pèse le plus dans son score : son poids compte en entier, celui des autres domaines pour moitié. C'est aussi lui qui reçoit les heures du projet dans Ma semaine et Planifier (les rapports comptent tous les domaines servis)."
+            info={
+              <>
+                <span className="tip-p">Il donne sa couleur au projet et pèse le plus dans son score :</span>
+                <span className="tip-f">poids principal + 50 % × poids des autres domaines</span>
+                <span className="tip-p">
+                  Il reçoit aussi les heures du projet dans Ma semaine et Planifier ; les rapports comptent
+                  tous les domaines servis.
+                </span>
+              </>
+            }
           >
             <select
               value={domains.includes(primary) ? primary : domains[0]}
@@ -1449,7 +1500,16 @@ export function ProjectEditPanel({
       <FormSection title="Organisation">
         <Field
           label="Enchaînement des tâches"
-          info="Séquentiel : une tâche attend la précédente. Parallèle : toutes les tâches sont disponibles."
+          info={
+            <>
+              <span className="tip-li">
+                <b>Séquentiel</b> : une tâche attend la précédente ;
+              </span>
+              <span className="tip-li">
+                <b>Parallèle</b> : toutes les tâches sont disponibles.
+              </span>
+            </>
+          }
         >
           <select
             value={f.sequenceMode}
@@ -1682,8 +1742,13 @@ export function InboxPage({ tache }: { tache?: string }) {
             <Chevron open={showLater} />
             <span className="h2">Récurrentes plus tard · {q.data.later.length}</span>
             <InfoTip>
-              Tâches récurrentes dont la deadline est à plus de {q.data.horizonDays} jours. Elles reviennent
-              dans la liste principale à l'approche de leur deadline. Réglable dans Configuration › Général.
+              <span className="tip-p">
+                Tâches récurrentes dont la deadline est à <b>plus de {q.data.horizonDays} jours</b>. Elles
+                reviennent dans la liste principale à l'approche de leur deadline.
+              </span>
+              <span className="tip-p">
+                Réglable dans <u>Configuration › Général › Inbox</u>.
+              </span>
             </InfoTip>
           </button>
           {showLater && <TaskList tasks={q.data.later} projectId={null} color={color} onOpen={open} />}

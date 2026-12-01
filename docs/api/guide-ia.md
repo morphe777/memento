@@ -173,7 +173,9 @@ ce qui y entre et ce qui n'y entre pas. Choisis ensuite les groupes (`GET /group
   `doneMin`, `expectedMin` (travail du projet, fait, attendu à ce jour) : la barre d'avancement.
 - **Hors planification** (D-99) : une tâche cochée alors qu'elle n'était prévue ni cette semaine ni la précédente est
   tracée `kind: 'unplanned'` dans la semaine. `POST /tasks/done { title, projectId, durationMin, actualMin? }` crée
-  une tâche déjà faite (« Fait hors plan »). Les rapports (semaine, mois, trimestre) ont un bloc `drift`.
+  une tâche déjà faite (« Fait hors plan »), marquée `loggedDone: true` (D-202) : une trace ponctuelle, **jamais
+  recopiée** dans l'occurrence suivante d'un projet récurrent ni dans une copie (les autres tâches, même faites,
+  reviennent à faire). Rouvrir la tâche lève la marque. Les rapports (semaine, mois, trimestre) ont un bloc `drift`.
 - **Cap** (D-100) : `GET /cap?month=AAAA-MM` : objectifs du trimestre par méta-objectif et projets du mois avec leur
   **pourquoi** (`motive`, quelques mots, mot-clé entre `**…**`). Champ `motive` sur méta-objectifs, objectifs et
   projets (≤ 120 caractères). Écris le pourquoi, pas le quoi.

@@ -1,0 +1,1 @@
+ALTER TABLE `task` ADD `logged_done` integer DEFAULT false NOT NULL;

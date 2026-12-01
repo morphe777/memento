@@ -662,6 +662,23 @@ input[type="checkbox"] {
 .info-pop .tip-dim {
   opacity: 0.75;
 }
+/* D-201: a formula in a monospace font, on its own line; underline = where to change it (a tab, a block). */
+.info-pop .tip-f {
+  display: block;
+  margin: 5px 0;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--inverse-text) 12%, transparent);
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+.info-pop u {
+  text-underline-offset: 2px;
+}
+.info-pop .tip-p + .tip-li,
+.info-pop .tip-li + .tip-p {
+  margin-top: 5px;
+}
 
 @media (pointer: coarse) {
   .btn,
@@ -1067,5 +1084,58 @@ button.ctx-item:disabled {
 }
 .cfg-block input[type="number"],
 .cfg-block input[type="time"] {
-  max-width: 240px;
+  max-width: 260px;
+}
+/* D-203: short fields (numbers, hours, lists of choices) all of the same width, side by side. */
+.cfg-short select,
+.cfg-short input {
+  max-width: 260px;
+}
+@media (min-width: 900px) {
+  .cfg-grid.cfg-grid-3 {
+    grid-template-columns: 1fr 1fr 1fr;
+  }
+}
+/* D-198: the list of blocks starts where the text of the first tab starts. */
+.cfg-toc {
+  padding-left: 16px;
+}
+.cfg-tall textarea {
+  min-height: 280px;
+}
+@media (min-width: 900px) {
+  .cfg-tall-xl textarea {
+    min-height: 340px;
+  }
+}
+/* D-200: the notices × channels table. */
+.cfg-table {
+  border-collapse: collapse;
+  font-size: 14px;
+  min-width: 520px;
+}
+.cfg-table th {
+  text-align: left;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+  padding: 6px 14px 6px 0;
+  border-bottom: 1px solid var(--divider);
+  vertical-align: bottom;
+}
+.cfg-table td {
+  padding: 9px 14px 9px 0;
+  border-bottom: 1px solid var(--divider);
+}
+.cfg-table tr:last-child td {
+  border-bottom: 0;
+}
+.cfg-table .cfg-th-center {
+  text-align: center;
+  padding-right: 0;
+  width: 84px;
+}
+.info-pop code {
+  font-family: var(--font-mono);
+  font-size: 12px;
 }

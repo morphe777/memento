@@ -20,7 +20,7 @@ import {
   shiftQuarter,
   shiftWeek,
 } from '../time.ts';
-import { getDailyFacts, notifyReportReady, notifyStatus, sendDailyRecap } from './daily.ts';
+import { getDailyFacts, noticeChannels, notifyReportReady, sendDailyRecap } from './daily.ts';
 import { recordNotification } from './notifications.ts';
 import { closeWeek, proposeWeek } from './planning.ts';
 import { rollMonth } from './projects.ts';
@@ -224,8 +224,8 @@ export async function runDailyRecapJob(
   const s = getSettings(ctx);
   const r = s['notify.daily_recap'];
   const { date, time } = parisClock(ctxNow(ctx));
-  const st = notifyStatus(ctx, env);
-  if (!r.enabled || time < r.time || (!st.configured && !st.pushDevices)) return 'skipped';
+  const ch = noticeChannels(ctx, env, 'daily'); // D-200
+  if (time < r.time || (!ch.telegram && !ch.push)) return 'skipped';
   if (isoDay(date) === 7 || isOnVacation(date, s['notify.vacations'])) return 'skipped';
   if (isoDay(date) === 6 && getDailyFacts(ctx, date).nothingDone) return 'skipped';
   const { jobRun } = schema;

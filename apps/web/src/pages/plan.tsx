@@ -172,7 +172,13 @@ function Plan({ page, tabs }: { page: PlanningPage; tabs: React.ReactNode }) {
         <div className="min-w-0" style={{ flex: '3 1 420px' }}>
           <Section
             title="Répartition prévue"
-            info="Temps par domaine, dans l'ordre de tes priorités : déjà fait cette semaine + prévu encore à faire ; les expériences comptent ici."
+            info={
+              <>
+                <span className="tip-p">Le temps par domaine, dans l'ordre de tes priorités :</span>
+                <span className="tip-f">fait cette semaine + prévu encore à faire</span>
+                <span className="tip-p">Les expériences comptent ici.</span>
+              </>
+            }
           >
             <DomainBars rows={mixRows} />
           </Section>
@@ -249,8 +255,8 @@ function WeekTime({ page, onBudget }: { page: PlanningPage; onBudget: () => void
       info={
         <>
           <span className="tip-p">
-            <b>Budget</b> = heures disponibles cette semaine : le budget par défaut (Configuration › Général),
-            ou celui ajusté ici.
+            <b>Budget</b> = heures disponibles cette semaine : le budget par défaut (
+            <u>Configuration › Général</u>), ou celui ajusté ici.
           </span>
           <span className="tip-p">
             <b>Fait</b> = tout ce que tu as fait cette semaine (prévu, bonus ou hors plan) : ça a consommé du
@@ -672,13 +678,32 @@ function BudgetPanel({ open, onClose, page }: { open: boolean; onClose: () => vo
     >
       <Field
         label="Heures disponibles cette semaine"
-        info="Surcharge ponctuelle de cette semaine seulement. Le budget par défaut se règle dans Configuration › Général."
+        info={
+          <>
+            <span className="tip-p">
+              Pour <b>cette semaine seulement</b>.
+            </span>
+            <span className="tip-p">
+              Le budget par défaut se règle dans <u>Configuration › Général</u>.
+            </span>
+          </>
+        }
       >
         <input type="number" min={0} step={0.5} value={hours} onChange={(e) => setHours(e.target.value)} />
       </Field>
       <Field
         label="Contexte"
-        info="Pourquoi cette semaine est différente : fatigue, maladie, jour posé, sommeil, événement… Le texte est journalisé, figé dans le rapport de la semaine et lisible par l'IA (API / MCP) pour croiser plus tard avec tes données de santé."
+        info={
+          <>
+            <span className="tip-p">
+              Pourquoi cette semaine est différente : fatigue, maladie, jour posé, sommeil, événement…
+            </span>
+            <span className="tip-p">
+              Le texte est <b>journalisé, figé dans le rapport</b> de la semaine et lisible par l'IA (API /
+              MCP), pour croiser plus tard avec tes données de santé.
+            </span>
+          </>
+        }
       >
         <textarea
           value={reason}

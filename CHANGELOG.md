@@ -3,6 +3,19 @@
 Format : une entrée par version publiée (tag `vX.Y.Z`, image `morphe777/memento:X.Y.Z`). Les décisions détaillées
 sont dans [`docs/DECISIONS.md`](docs/DECISIONS.md).
 
+## 1.9.0 — 2026-12
+
+- **Notifications** : un tableau (Bilan du soir, Rapport de la semaine, du mois, du trimestre) avec une case par
+  canal, Appli et Telegram ; aucune case = pas d'envoi. « Canal : l'application » liste tous les appareils abonnés.
+  Migration de données : un interrupteur éteint décoche ses lignes (D-200).
+- **Aides (i)** : une forme unique dans tout le logiciel (gras, souligné pour un chemin, formules en police à chasse
+  fixe) ; formules du moteur exactes (D-201).
+- **« Fait hors plan »** : une tâche tracée ainsi n'est plus recopiée dans l'occurrence suivante d'un projet récurrent
+  ni dans une copie. Migration : `task.logged_done` (D-202).
+- **Configuration** : un seul « Enregistrer » par onglet, collé en bas ; onglet choisi en violet ; création avant la
+  liste (Organisation) ; champs courts alignés, Inbox et Calendrier sur trois colonnes ; champs plus hauts (Modèles,
+  Consignes, Prompts) ; fusion des proches sous « Avancé » (D-203).
+
 ## 1.8.0 — 2026-12
 
 - **Planifier › Plan** : un objectif récurrent se répète dans chaque trimestre affiché, un projet récurrent dans

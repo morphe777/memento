@@ -706,10 +706,13 @@ export function Tabs<T extends string>({
   value,
   options,
   onChange,
+  accent,
 }: {
   value: T;
   options: { value: T; label: string }[];
   onChange: (v: T) => void;
+  /** D-198: the chosen tab in violet, as the active item of the sidebar (main menus, e.g. Configuration). */
+  accent?: boolean;
 }) {
   return (
     <div className="inline-flex rounded-lg p-1 gap-1" style={{ background: 'var(--bin)' }} role="tablist">
@@ -723,8 +726,9 @@ export function Tabs<T extends string>({
           className="border-0 rounded-md px-3 text-[13px] font-medium cursor-pointer"
           style={{
             minHeight: 34,
-            background: value === o.value ? 'var(--surface)' : 'transparent',
-            color: value === o.value ? 'var(--text)' : 'var(--text-muted)',
+            background: value === o.value ? (accent ? 'var(--nav-active)' : 'var(--surface)') : 'transparent',
+            color:
+              value === o.value ? (accent ? 'var(--nav-active-text)' : 'var(--text)') : 'var(--text-muted)',
             boxShadow: value === o.value ? '0 1px 2px rgba(0,0,0,0.08)' : undefined,
           }}
         >
