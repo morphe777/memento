@@ -381,15 +381,22 @@ export function Section({
   info,
   children,
   className = '',
+  id,
 }: {
   title?: ReactNode;
   aside?: ReactNode;
   info?: ReactNode;
   children: ReactNode;
   className?: string;
+  /** Anchor (Configuration: the list of blocks at the top of a tab jumps to it). */
+  id?: string;
 }) {
   return (
-    <section className={`card flex flex-col gap-4 ${className}`} style={{ padding: '18px 20px' }}>
+    <section
+      id={id}
+      className={`card flex flex-col gap-4 ${className}`}
+      style={{ padding: '18px 20px', scrollMarginTop: 16 }}
+    >
       {(title || aside) && (
         <div className="flex justify-between items-baseline gap-3 flex-wrap">
           {title && (

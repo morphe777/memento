@@ -1024,3 +1024,48 @@ button.ctx-item:disabled {
   color: var(--text-faint);
   cursor: default;
 }
+
+/* D-198 Configuration: one frame per block, its title marked by a short violet bar; short fields side by side. */
+.cfg-block > div > .h2::before {
+  content: "";
+  display: inline-block;
+  width: 4px;
+  height: 18px;
+  border-radius: 2px;
+  background: var(--primary);
+  margin-right: 2px;
+}
+.cfg-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 16px 28px;
+  align-items: start;
+}
+@media (min-width: 900px) {
+  .cfg-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+.cfg-grid > .cfg-wide {
+  grid-column: 1 / -1;
+}
+.cfg-toc {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  font-size: 13px;
+}
+.cfg-toc a {
+  color: var(--text-muted);
+}
+.cfg-sub {
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--primary);
+}
+.cfg-block input[type="number"],
+.cfg-block input[type="time"] {
+  max-width: 240px;
+}

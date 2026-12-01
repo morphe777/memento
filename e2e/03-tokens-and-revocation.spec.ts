@@ -1,4 +1,4 @@
-// Scenario 3: create an API token in Configuration › Accès, use it, revoke it in the UI, it stops working.
+// Scenario 3: create an API token in Configuration › Sécurité, use it, revoke it in the UI, it stops working.
 import { expect, test } from '@playwright/test';
 import { login, unique } from './helpers.ts';
 
@@ -6,7 +6,7 @@ test('a token works until it is revoked', async ({ page, request }) => {
   await login(page);
   const name = unique('e2e').replace(' ', '-'); // a token name has no space
 
-  await page.goto('/configuration/acces');
+  await page.goto('/configuration/securite');
   await expect(page.getByText('Jetons API / MCP')).toBeVisible();
   await page.getByPlaceholder('Nom (ex. claude, n8n)').fill(name);
   await page.getByRole('button', { name: 'Créer un jeton' }).click();

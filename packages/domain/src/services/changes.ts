@@ -1,6 +1,9 @@
 import { and, desc, eq, gte, inArray, isNull, like, schema, sql } from '@memento/db';
 // "À revoir" (F-25): recent creations / changes from audit_log, filter by period and actor, mark as reviewed.
 import { type Ctx, ctxNow, ctxNowIso } from '../context.ts';
+import { journalColumns, undoableIds } from './undo.ts';
+
+export { undoChange } from './undo.ts';
 
 const { auditLog, appUser } = schema;
 const TITLE_TABLES = {
@@ -35,7 +38,7 @@ export function listChanges(
   f: { since?: string; actor?: 'all' | 'me' | 'ai'; includeReviewed?: boolean; limit?: number },
 ) {
   const rows = ctx.db
-    .select()
+    .select(journalColumns)
     .from(auditLog)
     .where(
       and(
@@ -57,7 +60,7 @@ export function listChanges(
         ]),
       ),
     )
-    .orderBy(desc(auditLog.at))
+    .orderBy(desc(auditLog.at), desc(sql`${auditLog}.rowid`))
     .limit(f.limit ?? 300)
     .all();
   const titles = new Map<string, string>();
@@ -78,8 +81,11 @@ export function listChanges(
       .all()
       .map((t) => [t.id, t.p]),
   );
+  const undoable = undoableIds(ctx, rows);
   return rows.map((r) => ({
     ...r,
+    /** D-197: « Annuler » is offered (latest standing change of this element, of a kind that can be undone). */
+    undoable: undoable.has(r.id),
     title: titles.get(r.entityId) ?? diffLabel(r.diff),
     projectId: r.entityType === 'task' ? (projectOfTask.get(r.entityId) ?? null) : null,
   }));

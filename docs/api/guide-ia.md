@@ -4,13 +4,16 @@ Tu pilotes Mémento, l'outil personnel de l'utilisateur pour ses objectifs, proj
 que tu peux faire, dans quel ordre, et quelles règles l'API impose**. Le contrat technique exact (schémas JSON) est
 dans `GET /api/v1/openapi.json` : entrées, erreurs (schéma `Error`) et, pour chaque opération, `x-token-access`
 (`read`, `write`, `capture` ou `none` = interface seule). Toute la logique métier est dans l'API : si une règle n'est pas respectée, l'API
-refuse avec un code lisible. Ne contourne jamais une règle, explique-la à l'utilisateur.
+refuse avec un code lisible. Ne contourne jamais une règle, explique-la à l'utilisateur. Si ce guide se termine par
+une section **« Ma méthode »**, ce sont les règles de travail de l'utilisateur (D-196) : suis-les aussi.
 
 ## 1. Accès
 
 - Base : `http://<hôte>:4500/api/v1` (réseau local uniquement). MCP : `http://<hôte>:4502/mcp`, mêmes droits.
-- Authentification : `Authorization: Bearer mem_…` (jeton créé par l'utilisateur dans Configuration › Accès).
+- Authentification : `Authorization: Bearer mem_…` (jeton créé par l'utilisateur dans Configuration › Sécurité).
 - Tes actions sont signées `ai:<nom du jeton>` et apparaissent dans le **Journal** de l'utilisateur (`GET /changes`).
+  L'utilisateur peut y annuler une action (« ↶ Annuler », D-197 ; `undoable`, `undoneAt`, `undoOf` sur chaque
+  ligne) ; `POST /changes/{id}/undo` est réservé à l'interface : tu ne peux pas annuler.
 - Une seule liste fixe les routes ouvertes aux jetons ; toute autre route répond 403 `USER_ONLY` (réservée à
   l'interface).
 - Jeton « lecture » : les lectures, plus `POST /plan/preview` et `POST /tasks/parse`, qui n'écrivent rien
@@ -81,6 +84,8 @@ ce qui y entre et ce qui n'y entre pas. Choisis ensuite les groupes (`GET /group
 - Un projet est **complet** (RB-02) s'il a : un critère de succès oui / non, ≥ 1 groupe, ≥ 1 tâche, une durée sur
   chaque tâche. Les dates sont facultatives (si les deux sont posées, fin ≥ début). Le champ `gaps` d'un projet liste
   ce qui manque ; `GET /projects/{id}` donne aussi `readiness` (liste cochée).
+- `warnings` (D-195, jamais bloquant) : `TOO_LONG` = ses dates couvrent plus d'un mois → propose de le découper en
+  plusieurs projets (un projet tient en un mois).
 - Seul un projet **complet** devient projet du mois (sinon 422 `MONTH_PROJECT_INCOMPLETE` + `details`).
 - Un mois futur : le projet reste `ready` avec `monthFlag`, et devient `active` le 1er du mois.
 - En fin de mois, un projet actif non terminé repasse `ready` (`previousMonthFlag` garde le mois), sauf s'il est
@@ -92,7 +97,8 @@ ce qui y entre et ce qui n'y entre pas. Choisis ensuite les groupes (`GET /group
 - `importance` : `low` / `normal` / `high` (×0,5 / ×1 / ×1,5 sur la valeur du score). Normale par défaut.
 - `recurrence` (projet) : `monthly` / `quarterly` / `yearly`. Une fois terminé, le projet est recréé avec ses
   tâches pour la période suivante (`nextOccurrenceId` dans la réponse de `/complete`). Objectif : `quarterly` /
-  `yearly`, recréé quand il est clos (atteint, partiel, manqué). `previousId` = occurrence précédente.
+  `yearly`, recréé quand il est clos (atteint, partiel, manqué). `previousId` = occurrence précédente. Un projet
+  renouvelé dépend de l'occurrence qu'il renouvelle (D-194 ; terminée ou abandonnée, donc jamais bloquante).
 
 ### Tâches
 
@@ -145,6 +151,10 @@ ce qui y entre et ce qui n'y entre pas. Choisis ensuite les groupes (`GET /group
   moteur de semaine propose simplement les tâches des projets prérequis d'abord.
   - `GET /plan-graph?domainIds=a,b&from=2026-Q4&to=2027-Q4&includeReserve=true` : méta-objectifs, objectifs, projets,
     capacité par trimestre (tous domaines confondus, **expériences exclues**), alertes, `version`, réserve.
+  - D-194 : `upcoming { objectives, projects }` = occurrences **à venir** des récurrents (rien n'existe en base, ne
+    pas les référencer dans des ops) : objectif `{ key, sourceId, quarter, deadline, … }`, projet `{ key, sourceId,
+    objectiveKey, month, dependsOn, loadMin, … }` (`key` / `objectiveKey` / `dependsOn` = id réel ou `id@période`).
+    Leur `loadMin` compte dans la capacité du trimestre. `seriesId` (objectifs, projets) = 1re occurrence de la série.
   - Alertes du plan : `QUARTER_OVER` (trimestre surchargé), `PATH_TOO_LONG` (chemin trop long pour le trimestre),
     `DEP_AFTER` (prérequis placé après son dépendant), `PROJECT_INCOMPLETE`, `DEP_RELEASED` (prérequis terminé
     récemment), `OBJECTIVE_EMPTY`.

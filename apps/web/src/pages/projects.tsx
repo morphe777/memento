@@ -961,6 +961,18 @@ function ProjectInfo({ p, onEdit }: { p: ProjectDetail; onEdit: () => void }) {
       >
         <PencilIcon />
       </button>
+      {p.warnings.includes('TOO_LONG') && p.status !== 'done' && p.status !== 'abandoned' && (
+        <div
+          className="row-line flex items-center gap-2 text-[14px]"
+          style={{ padding: '12px 0', color: 'var(--late-text)' }}
+        >
+          ✂ À découper : ses dates couvrent plus d'un mois.
+          <InfoTip>
+            Un projet tient en un mois (sa boîte de temps). Plus long : découpe-le en plusieurs projets,
+            chacun avec son critère de succès. Rien n'est bloqué.
+          </InfoTip>
+        </div>
+      )}
       {(p.status === 'idea' || p.status === 'ready' || p.status === 'paused') && (
         <div className="row-line flex flex-col gap-1.5" style={{ padding: '12px 0' }}>
           <span className="label-caps flex items-center gap-1.5" style={{ fontSize: 11 }}>

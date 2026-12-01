@@ -295,6 +295,8 @@ export const auditLog = sqliteTable(
     diff: text('diff', { mode: 'json' }),
     reviewedAt: text('reviewed_at'),
     batchId: text('batch_id'), // API-08: the writes of one applied plan draft share a batch
+    undoneAt: text('undone_at'), // D-197: this change was undone (« Annuler » in the journal)
+    undoOf: text('undo_of'), // D-197: written by the undo of that journal line
   },
   (t) => [
     index('audit_at_idx').on(t.at),

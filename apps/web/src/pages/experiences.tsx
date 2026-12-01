@@ -108,7 +108,7 @@ export function ExperiencesPage({
             Cible du mois
             <InfoTip>
               Expériences vécues en {monthLong(d.month)}, comparées à la cible par mois. Réglable dans
-              Configuration › Seuils.
+              Configuration › Moteur & seuils.
             </InfoTip>
           </span>
           <span className="mono" style={{ fontSize: 34 }}>

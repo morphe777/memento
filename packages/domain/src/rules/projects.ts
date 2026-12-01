@@ -1,5 +1,5 @@
 import { DomainError } from '../errors.ts';
-import { daysBetween } from '../time.ts';
+import { addMonths, daysBetween } from '../time.ts';
 
 export const MAX_PROJECT_DOMAINS = 3;
 
@@ -174,4 +174,17 @@ export function dominantDomain(
     [...count].sort((a, b) => b[1] - a[1] || (ranks.get(a[0]) ?? 99) - (ranks.get(b[0]) ?? 99))[0]?.[0] ??
     fallback
   );
+}
+
+export type ProjectWarning = 'TOO_LONG';
+export const WARNING_LABELS: Record<ProjectWarning, string> = {
+  TOO_LONG: 'À découper : ses dates couvrent plus d’un mois',
+};
+
+/**
+ * D-195: a project should be done within a month (its time box, D-42). Dates that span more than a month = a
+ * warning « à découper » (into several projects). It never blocks anything; without both dates, no warning.
+ */
+export function tooLongWarnings(p: { startDate: string | null; dueDate: string | null }): ProjectWarning[] {
+  return p.startDate && p.dueDate && p.dueDate > addMonths(p.startDate, 1) ? ['TOO_LONG'] : [];
 }

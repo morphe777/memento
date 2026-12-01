@@ -52,6 +52,8 @@ export const settingsSchema = z.object({
   'ai.model': z.string().trim().max(200),
   'ai.base_url': z.union([z.literal(''), z.url({ protocol: /^https?$/ })]),
   'ai.instructions': z.string().max(4000),
+  // D-196: « Ma méthode »: the user's own rules for the AI clients (Claude and other agents), appended to GET /guide.
+  'method.text': z.string().max(8000),
   'ai.prompt.system': z.string().trim().min(1).max(8000),
   'ai.prompt.week': z.string().trim().min(1).max(8000),
   'ai.prompt.fill_week': z.string().trim().min(1).max(8000),
@@ -134,6 +136,7 @@ export const DEFAULT_SETTINGS: Settings = {
   'ai.model': '', // empty: the provider's default (Anthropic) or required
   'ai.base_url': '', // empty: the provider's usual URL
   'ai.instructions': '',
+  'method.text': '',
   'ai.prompt.system': DEFAULT_AI_PROMPTS.system, // editable without a new image (Configuration › IA)
   'ai.prompt.week': DEFAULT_AI_PROMPTS.week,
   'ai.prompt.fill_week': DEFAULT_AI_PROMPTS.fill_week, // D-155: « Compléter le budget »
@@ -205,4 +208,12 @@ export function patchSettings(ctx: Ctx, patch: unknown): Settings {
     audit(ctx, 'setting', 'settings', 'update', before, after);
     return after;
   });
+}
+
+/** D-196: the AI guide followed by « Ma méthode » (the user's rules, Configuration › IA), when there is one. */
+export function guideWithMethod(ctx: Ctx, guide: string): string {
+  const method = getSettings(ctx)['method.text'].trim();
+  return method
+    ? `${guide.trimEnd()}\n\n## Ma méthode (règles de l'utilisateur, à suivre)\n\nÉcrites par l'utilisateur dans Configuration › IA. Elles s'ajoutent aux règles de l'API et ne les remplacent jamais.\n\n${method}\n`
+    : guide;
 }

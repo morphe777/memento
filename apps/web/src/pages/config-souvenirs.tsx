@@ -40,7 +40,7 @@ const GROUPS: [PersonRow['group'], string][] = [
 
 export function SouvenirsConfig() {
   return (
-    <div className="flex flex-col gap-8">
+    <div className="flex flex-col gap-6">
       <PersonsConfig />
       <HomeConfig />
       <PlacesConfig />
@@ -59,9 +59,22 @@ function PersonsConfig() {
   });
   return (
     <Section
+      id="cfg-proches"
+      className="cfg-block"
       title="Proches"
       aside="Avec qui tu vis tes souvenirs"
-      info="Les personnes que tu peux associer à un souvenir. L'alerte douce te signale, dans les rapports, qu'aucun souvenir n'a été vécu avec elles depuis N jours. Une personne inactive n'est plus proposée à la saisie mais garde ses souvenirs."
+      info={
+        <>
+          <span className="tip-p">Les personnes que tu peux associer à un souvenir.</span>
+          <span className="tip-li">
+            <b>Alerte douce</b> : les rapports signalent qu'aucun souvenir n'a été vécu avec elle depuis ce
+            nombre de jours ;
+          </span>
+          <span className="tip-li">
+            <b>Inactive</b> : plus proposée à la saisie, ses souvenirs restent.
+          </span>
+        </>
+      }
     >
       {!persons.data ? (
         <Loading />
@@ -323,9 +336,21 @@ function HomeForm({ s }: { s: Settings }) {
   };
   return (
     <Section
+      id="cfg-lieux"
+      className="cfg-block"
       title="Lieux"
       aside="Domicile et fournisseur"
-      info="Le domicile centre les recherches de lieux et le rayon de vie de la carte. Une photo prise à moins de 100 m devient un souvenir « à la maison » (D-173) : ce lieu reste attaché au souvenir, même après un déménagement."
+      info={
+        <>
+          <span className="tip-p">
+            <b>Le domicile</b> centre les recherches de lieux et le rayon de vie de la carte.
+          </span>
+          <span className="tip-p">
+            Une photo prise à moins de 100 m devient un souvenir « à la maison » : ce lieu reste attaché au
+            souvenir, même après un déménagement.
+          </span>
+        </>
+      }
     >
       <Field label="Nom du domicile" hint="Le lieu et le titre des souvenirs pris chez toi.">
         <input value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Maison" />
@@ -421,7 +446,20 @@ function HomeForm({ s }: { s: Settings }) {
       <div className="flex flex-col gap-3 pt-4" style={{ borderTop: '1px solid var(--border)' }}>
         <Field
           label="Fournisseur de lieux"
-          info="D-161 : avec OpenStreetMap, le nom que tu tapes et la position de tes photos sont envoyés (relayés par ton serveur) aux services publics d'OpenStreetMap pour retrouver les lieux. Aucun : lieux saisis à la main uniquement, rien ne sort. Les trois adresses de service (bloc Avancé) peuvent pointer vers tes propres instances."
+          info={
+            <>
+              <span className="tip-p">
+                <b>OpenStreetMap</b> : le nom que tu tapes et la position de tes photos sont envoyés (relayés
+                par ton serveur) aux services publics d'OpenStreetMap.
+              </span>
+              <span className="tip-p">
+                <b>Aucun</b> : lieux saisis à la main, rien ne sort.
+              </span>
+              <span className="tip-p">
+                Les adresses des services (Avancé) peuvent viser tes propres instances.
+              </span>
+            </>
+          }
         >
           <select value={provider} onChange={(e) => setProvider(e.target.value as typeof provider)}>
             <option value="osm">OpenStreetMap</option>
@@ -478,9 +516,11 @@ function PlacesConfig() {
   const places = useQuery({ queryKey: ['places'], queryFn: () => get<PlaceRow[]>('/places') });
   return (
     <Section
+      id="cfg-lieux-memorises"
+      className="cfg-block"
       title="Lieux mémorisés"
       aside="Gardés pour être retrouvés sans recherche"
-      info="Un lieu est mémorisé la première fois qu'un souvenir s'y rattache. « Oublier » est refusé tant qu'un souvenir ou une envie l'utilise."
+      info="Mémorisé la première fois qu'un souvenir s'y rattache. « Oublier » est refusé tant qu'un souvenir ou une envie l'utilise."
     >
       {!places.data ? (
         <Loading />

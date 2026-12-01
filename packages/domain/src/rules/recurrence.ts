@@ -1,6 +1,6 @@
 import rrulePkg from 'rrule';
 import { DomainError } from '../errors.ts';
-import { addMonths, quarterOf } from '../time.ts';
+import { addMonths, quarterOf, quarterStart } from '../time.ts';
 
 const { RRule } = rrulePkg as unknown as typeof import('rrule');
 
@@ -91,4 +91,88 @@ export function upcomingObjectiveOccurrences(
     if (quarter > lastQuarter) return out;
     out.push({ quarter, deadline });
   }
+}
+
+const PROJECT_STEP = { monthly: 1, quarterly: 3, yearly: 12 } as const;
+const shiftMonthKey = (m: string, n: number) => addMonths(`${m}-01`, n).slice(0, 7);
+
+export interface RecurringObjectiveIn {
+  id: string;
+  quarter: string;
+  deadline: string;
+  recurrence: keyof typeof OBJECTIVE_RECURRENCE_MONTHS | null;
+  /** Open (active or paused) and not renewed yet: only the latest occurrence projects the next ones. */
+  projects: boolean;
+}
+export interface RecurringProjectIn {
+  id: string;
+  objectiveId: string | null;
+  recurrence: keyof typeof PROJECT_STEP | null;
+  monthFlag: string | null;
+  /** Open and not renewed yet. */
+  projects: boolean;
+  /** Estimated work of one occurrence (all its tasks, as the renewal copies them). */
+  loadMin: number;
+}
+export interface UpcomingObjective {
+  key: string;
+  sourceId: string;
+  quarter: string;
+  deadline: string;
+}
+export interface UpcomingProject {
+  key: string;
+  sourceId: string;
+  /** The objective it falls in: the real one (same quarter) or an upcoming occurrence of it. */
+  objectiveKey: string;
+  month: string;
+  /** The occurrence it follows (D-194: each occurrence waits for the previous one). */
+  dependsOn: string;
+  loadMin: number;
+}
+
+/**
+ * D-194: the upcoming occurrences shown on the plan, up to `lastQuarter` (nothing is created). A recurring objective
+ * repeats in the quarters ahead (D-65). A recurring project repeats every month / quarter / year from its month
+ * (`monthFlag`, else the current month or the first month of its objective's quarter, whichever is later); each
+ * occurrence goes into the occurrence of its objective for its quarter (none there: skipped) and waits for the
+ * previous occurrence.
+ */
+export function upcomingPlanOccurrences(input: {
+  objectives: RecurringObjectiveIn[];
+  projects: RecurringProjectIn[];
+  currentMonth: string;
+  lastQuarter: string;
+}): { objectives: UpcomingObjective[]; projects: UpcomingProject[] } {
+  const objectives: UpcomingObjective[] = [];
+  const byQuarter = new Map<string, string>(); // `${sourceId}|${quarter}` → objective key
+  for (const o of input.objectives) {
+    byQuarter.set(`${o.id}|${o.quarter}`, o.id);
+    if (!o.projects) continue;
+    for (const u of upcomingObjectiveOccurrences(o, input.lastQuarter)) {
+      const key = `${o.id}@${u.quarter}`;
+      objectives.push({ key, sourceId: o.id, ...u });
+      byQuarter.set(`${o.id}|${u.quarter}`, key);
+    }
+  }
+  const quarterOfObjective = new Map(input.objectives.map((o) => [o.id, o.quarter]));
+  const projects: UpcomingProject[] = [];
+  for (const p of input.projects) {
+    const oq = p.objectiveId ? quarterOfObjective.get(p.objectiveId) : undefined;
+    if (!p.projects || !p.recurrence || !p.objectiveId || !oq) continue;
+    const first = quarterStart(oq).slice(0, 7);
+    let month = p.monthFlag ?? (input.currentMonth > first ? input.currentMonth : first);
+    let previous = p.id;
+    for (;;) {
+      month = shiftMonthKey(month, PROJECT_STEP[p.recurrence]);
+      const q = quarterOf(`${month}-01`);
+      if (q > input.lastQuarter) break;
+      const objectiveKey = byQuarter.get(`${p.objectiveId}|${q}`);
+      if (!objectiveKey) continue;
+      const key = `${p.id}@${month}`;
+      projects.push({ key, sourceId: p.id, objectiveKey, month, dependsOn: previous, loadMin: p.loadMin });
+      previous = key;
+    }
+  }
+  return { objectives, projects };
 }
