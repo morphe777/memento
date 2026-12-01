@@ -3,6 +3,23 @@
 Format : une entrée par version publiée (tag `vX.Y.Z`, image `morphe777/memento:X.Y.Z`). Les décisions détaillées
 sont dans [`docs/DECISIONS.md`](docs/DECISIONS.md).
 
+## 1.8.0 — 2026-12
+
+- **Planifier › Plan** : un objectif récurrent se répète dans chaque trimestre affiché, un projet récurrent dans
+  chaque mois de son trimestre (et dans les objectifs répétés) ; occurrences à venir en pointillé, sur la même
+  ligne d'un trimestre à l'autre, récurrents en premier ; leur charge compte dans la capacité. « Terminés » corrigé,
+  aide (i) remise en forme (D-194).
+- **Projet récurrent** : l'occurrence suivante attend la précédente (lien de dépendance), réussie ou non (D-194).
+- **« À découper »** (✂) : un projet dont les dates couvrent plus d'un mois (D-195).
+- **Ma méthode** : tes règles de travail, ajoutées au guide que lisent Claude et toute IA branchée (D-196).
+- **Journal › « ↶ Annuler »** : défait la dernière action sur un élément (une création se supprime, un « Appliquer »
+  du Plan s'annule en entier ; une suppression ne s'annule pas). Interface seule. Migration :
+  `audit_log.undone_at`, `audit_log.undo_of` (D-197).
+- **Configuration en 8 onglets** : Général · Organisation · Moteur & seuils · Notifications · Modèles · Souvenirs ·
+  IA (Connexion, Consignes, Prompts) · Sécurité. Blocs encadrés, aides (i) relues ; les anciennes adresses mènent au
+  bon bloc (D-198).
+- **Clic droit** : « Libre » et « Expérience » (D-199).
+
 ## 1.7.0 — 2026-11
 
 - **Prolonger un projet au mois prochain** : un projet du mois pas fini continue le mois suivant sans quitter le mois

@@ -1,6 +1,6 @@
 // memento-experiences: souvenirs, photos, places, people (CE-01 to CE-22, CE-40 to CE-44, D-157 to D-167).
 // Fictional data only (public repository): « Chez Lucette » in the town of Valbourg, Alice, Bruno, Chloé.
-import { existsSync } from 'node:fs';
+import { existsSync, utimesSync } from 'node:fs';
 import { eq, schema } from '@memento/db';
 import exifr from 'exifr';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -550,6 +550,11 @@ describe('every lived experience has its souvenir (D-157)', () => {
     deleteTask(ctx, s.taskId);
     expect(ctx.db.select().from(schema.photo).all()).toEqual([]);
     expect(existsSync(photoFile(ctx.photosDir!, s.photos[0].id, 'full'))).toBe(true); // files: swept later
+    // Files carry the real date, the test clock may be earlier: age them so the sweep does not depend on today.
+    for (const size of ['full', 'medium', 'thumb'] as const) {
+      const f = photoFile(ctx.photosDir!, s.photos[0].id, size);
+      if (existsSync(f)) utimesSync(f, new Date('2000-01-01'), new Date('2000-01-01'));
+    }
     expect(sweepPhotoFiles(ctx, 0)).toBe(3);
     expect(existsSync(photoFile(ctx.photosDir!, s.photos[0].id, 'full'))).toBe(false);
   });

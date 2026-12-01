@@ -241,9 +241,10 @@ export async function buildApp(opts: AppOptions) {
         }
       });
       // Guide for AI clients (docs/api/guide-ia.md), also served by the MCP tool get_guide.
-      r.get('/guide', { schema: tag('Système') }, async () => ({
+      // D-196: followed by « Ma méthode », the user's own rules for every AI client.
+      r.get('/guide', { schema: tag('Système') }, async (req) => ({
         format: 'markdown',
-        markdown: await readFile(GUIDE_FILE, 'utf8'),
+        markdown: D.guideWithMethod(ctx(req), await readFile(GUIDE_FILE, 'utf8')),
       }));
       api.get('/openapi.json', { schema: { hide: true } }, async () => app.swagger());
 
@@ -985,6 +986,10 @@ export async function buildApp(opts: AppOptions) {
         async (req) => ({
           updated: D.markReviewed(ctx(req), req.body),
         }),
+      );
+      // D-197: « Annuler » a journal line (interface only: an AI never undoes, the user does).
+      r.post('/changes/:id/undo', { schema: { ...tag('À revoir'), params: D.idParam } }, async (req) =>
+        D.undoChange(ctx(req), req.params.id),
       );
       // Souvenirs, photos, places, people (EXA-01 to EXA-11; the envies are experience tasks, D-171).
       registerSouvenirRoutes(api, { ctx, cacheDir: opts.cacheDir });

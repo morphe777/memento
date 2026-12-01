@@ -43,11 +43,12 @@ export function renewProject(ctx: Ctx, id: string, opts: { missed?: boolean } = 
   let month = shiftMonth(p.monthFlag ?? current, months);
   while (opts.missed ? month < current : month <= current) month = shiftMonth(month, months);
   // M-09: the renewal is a duplicate (D-109: description, criterion, importance, motive, mode, tasks to do with
-  // their links), plus the recurrence, its dates moved to the next period and no dependency (DM-108).
+  // their links), plus the recurrence and its dates moved to the next period. D-194: it waits for the occurrence it
+  // renews (done or abandoned, so never blocking): the plan draws the series as one chain.
   const next = duplicateProject(ctx, id, {
     title: p.title,
     objectiveId: p.objectiveId ? openSuccessor(ctx, p.objectiveId) : null,
-    dependsOn: [],
+    dependsOn: [id],
   });
   ctx.db
     .update(project)

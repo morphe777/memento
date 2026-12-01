@@ -24,6 +24,13 @@ export interface DProject {
   gaps: string[];
   /** Placed in another objective that is not on the canvas (connexe, V-29). */
   elsewhereTitle: string | null;
+  /** D-194: recurring (a real occurrence or an upcoming one), its series (first occurrence) and its month. */
+  recurring: boolean;
+  seriesId: string;
+  month: string | null;
+  /** D-194: an upcoming occurrence (not in the database): the id of the project it repeats. */
+  ghostOf: string | null;
+  warnings: string[];
 }
 export interface DObjective {
   id: string;
@@ -39,6 +46,10 @@ export interface DObjective {
   smart: string;
   onCanvas: boolean;
   overdue: boolean;
+  recurring: boolean;
+  seriesId: string;
+  /** D-194: an upcoming occurrence (not in the database): the id of the objective it repeats. */
+  ghostOf: string | null;
 }
 export interface Draft {
   projects: Record<string, DProject>;
@@ -79,6 +90,11 @@ export function draftFromGraph(g: PlanGraph): Draft {
       remainingMin: p.remainingMin,
       gaps: p.gaps,
       elsewhereTitle: elsewhere,
+      recurring: !!p.recurrence,
+      seriesId: p.seriesId,
+      month: p.monthFlag,
+      ghostOf: null,
+      warnings: p.warnings,
     };
   };
   for (const p of g.projects) add(p, null);
@@ -100,6 +116,9 @@ export function draftFromGraph(g: PlanGraph): Draft {
       smart: o.smartTarget ? `${o.smartCurrent || 0} / ${o.smartTarget}` : '',
       onCanvas: true,
       overdue: false,
+      recurring: !!o.recurrence,
+      seriesId: o.seriesId,
+      ghostOf: null,
     };
   const r = g.reserve?.objectives;
   for (const o of [...(r?.noMeta ?? []), ...(r?.otherMeta ?? [])])
@@ -117,9 +136,71 @@ export function draftFromGraph(g: PlanGraph): Draft {
       smart: '',
       onCanvas: false,
       overdue: o.overdue,
+      recurring: false,
+      seriesId: o.id,
+      ghostOf: null,
     };
   return { projects, objectives };
 }
+
+/** D-194: ids of the upcoming occurrences on the canvas (an API key « id@period » is an upcoming one). */
+const ghostId = (key: string) => (key.includes('@') ? `ghost:${key}` : key);
+export const isGhost = (id: string) => id.startsWith('ghost:');
+
+/** D-194: the upcoming occurrences, shown on the plan but never part of the draft (nothing to apply). */
+export function ghostsFromGraph(g: PlanGraph): Draft {
+  const objectives: Record<string, DObjective> = {};
+  const metaTitle = new Map(g.metas.map((m) => [m.id, m.title]));
+  for (const o of g.upcoming.objectives)
+    objectives[ghostId(o.key)] = {
+      id: ghostId(o.key),
+      title: o.title,
+      outcomeTitle: o.outcomeTitle,
+      quarter: o.quarter,
+      deadline: o.deadline,
+      metaObjectiveId: o.metaObjectiveId,
+      metaTitle: o.metaObjectiveId ? (metaTitle.get(o.metaObjectiveId) ?? null) : null,
+      position: 0,
+      status: 'active',
+      domainId: o.domainId,
+      smart: '',
+      onCanvas: true,
+      overdue: false,
+      recurring: true,
+      seriesId: o.seriesId,
+      ghostOf: o.sourceId,
+    };
+  const projects: Record<string, DProject> = {};
+  const groupsOf = new Map(g.projects.map((p) => [p.id, p.groups]));
+  for (const p of g.upcoming.projects)
+    projects[ghostId(p.key)] = {
+      id: ghostId(p.key),
+      title: p.title,
+      status: 'upcoming',
+      objectiveId: ghostId(p.objectiveKey),
+      isFree: false,
+      dependsOn: [ghostId(p.dependsOn)],
+      positionInObjective: 0,
+      primaryDomainId: p.primaryDomainId,
+      domainIds: p.domainIds,
+      remainingMin: p.loadMin,
+      groups: groupsOf.get(p.sourceId) ?? [],
+      gaps: [],
+      elsewhereTitle: null,
+      recurring: true,
+      seriesId: p.seriesId,
+      month: p.month,
+      ghostOf: p.sourceId,
+      warnings: [],
+    };
+  return { projects, objectives };
+}
+
+/** D-194: the draft with the upcoming occurrences, for the layout and the drawing only. */
+export const withGhosts = (d: Draft, g: Draft): Draft => ({
+  projects: { ...d.projects, ...g.projects },
+  objectives: { ...d.objectives, ...g.objectives },
+});
 
 // ---------- Queries on a draft ----------
 
@@ -449,12 +530,19 @@ export interface LaidProject {
 }
 
 /** Columns and rows of an objective's projects: longest chain inside it, stacked by positionInObjective. */
-export function layoutObjective(d: Draft, objectiveId: string) {
-  const ps = mates(d, objectiveId).filter((p) => p.status !== 'abandoned');
+/**
+ * V-24 inside one objective. D-194: the recurring projects come first, one row per series (sorted by title), their
+ * occurrences left to right on that row: the same series sits on the same row in every quarter, whatever is added.
+ */
+export function layoutObjective(d: Draft, objectiveId: string, keep: (p: DProject) => boolean = () => true) {
+  const ps = mates(d, objectiveId).filter((p) => p.status !== 'abandoned' && keep(p));
   const inside = new Set(ps.map((p) => p.id));
+  const recurring = ps.filter((p) => p.recurring);
   // A project with no link at all inside its objective and flagged free goes to « Libres ».
-  const free = ps.filter((p) => p.isFree).sort((a, b) => a.positionInObjective - b.positionInObjective);
-  const main = ps.filter((p) => !p.isFree);
+  const free = ps
+    .filter((p) => p.isFree && !p.recurring)
+    .sort((a, b) => a.positionInObjective - b.positionInObjective);
+  const main = ps.filter((p) => !p.isFree || p.recurring);
   const col = new Map<string, number>();
   const visiting = new Set<string>();
   const of = (id: string): number => {
@@ -462,22 +550,48 @@ export function layoutObjective(d: Draft, objectiveId: string) {
     if (known !== undefined) return known;
     if (visiting.has(id)) return 0;
     visiting.add(id);
-    const pre = d.projects[id].dependsOn.filter((x) => inside.has(x) && !d.projects[x].isFree);
+    const pre = d.projects[id].dependsOn.filter(
+      (x) => inside.has(x) && (!d.projects[x].isFree || d.projects[x].recurring),
+    );
     const c = Math.max(-1, ...pre.map(of)) + 1;
     visiting.delete(id);
     col.set(id, c);
     return c;
   };
-  for (const p of main) of(p.id);
-  const byCol = new Map<number, typeof main>();
-  for (const p of main) byCol.set(col.get(p.id)!, [...(byCol.get(col.get(p.id)!) ?? []), p]);
-  // D-104: a project goes on the row of its highest prerequisite when it is free (else the next free one below),
-  // so a chain reads on one line and fewer arrows cross. The first column keeps positionInObjective.
+  const series = new Map<string, DProject[]>();
+  for (const p of recurring) series.set(p.seriesId, [...(series.get(p.seriesId) ?? []), p]);
+  const seriesOrder = [...series.values()]
+    .map((members) =>
+      members.sort(
+        (a, b) =>
+          Number(!!a.ghostOf) - Number(!!b.ghostOf) ||
+          (a.month ?? '').localeCompare(b.month ?? '') ||
+          a.positionInObjective - b.positionInObjective,
+      ),
+    )
+    .sort((a, b) => a[0].title.localeCompare(b[0].title) || a[0].seriesId.localeCompare(b[0].seriesId));
   const laid: LaidProject[] = [];
   const rowOf = new Map<string, number>();
+  seriesOrder.forEach((members, row) => {
+    let prev = -1;
+    for (const p of members) {
+      const c = Math.max(of(p.id), prev + 1); // never two occurrences on the same cell
+      col.set(p.id, c);
+      prev = c;
+      rowOf.set(p.id, row);
+      laid.push({ id: p.id, status: p.status, col: c, row });
+    }
+  });
+  const first = seriesOrder.length; // the other projects start under the recurring rows
+  const others = main.filter((p) => !p.recurring);
+  for (const p of others) of(p.id);
+  const byCol = new Map<number, typeof others>();
+  for (const p of others) byCol.set(col.get(p.id)!, [...(byCol.get(col.get(p.id)!) ?? []), p]);
+  // D-104: a project goes on the row of its highest prerequisite when it is free (else the next free one below),
+  // so a chain reads on one line and fewer arrows cross. The first column keeps positionInObjective.
   for (const c of [...byCol.keys()].sort((a, b) => a - b)) {
     const used = new Set<number>();
-    const wanted = (p: (typeof main)[number]) => {
+    const wanted = (p: (typeof others)[number]) => {
       const pre = d.projects[p.id].dependsOn.filter((x) => rowOf.has(x));
       return pre.length ? Math.min(...pre.map((x) => rowOf.get(x)!)) : -1;
     };
@@ -491,7 +605,7 @@ export function layoutObjective(d: Draft, objectiveId: string) {
           a.p.title.localeCompare(b.p.title),
       )
       .forEach(({ p, w }) => {
-        let r = Math.max(0, w);
+        let r = Math.max(first, w);
         while (used.has(r)) r += 1;
         used.add(r);
         rowOf.set(p.id, r);
@@ -544,17 +658,27 @@ export interface Layout {
   header: number;
 }
 
-/** V-24, V-30: one band per meta-objective shown (+ « Sans méta-objectif »), one column per quarter, no overlap. */
+/**
+ * V-24, V-30: one band per meta-objective shown (+ « Sans méta-objectif »), one column per quarter, no overlap.
+ * D-194: in each band the recurring objectives come first, one slot per series (as high as its tallest
+ * occurrence), so a series sits on the same line in every quarter; the other objectives follow under them.
+ */
 export function layout(
   d: Draft,
   metas: GMeta[],
   quarters: string[],
-  showDone: (o: DObjective) => boolean,
+  /** « Terminés » unchecked: done projects and closed objectives are hidden, in every quarter. */
+  showDone: boolean,
   /** Height of the objective headers (taller when AI titles show the Memento title under them). */
   header: number = L.header,
 ): Layout {
   const objectives = Object.values(d.objectives)
-    .filter((o) => o.onCanvas && quarters.includes(o.quarter))
+    .filter(
+      (o) =>
+        o.onCanvas &&
+        quarters.includes(o.quarter) &&
+        (showDone || o.status === 'active' || o.status === 'paused'),
+    )
     .sort((a, b) => a.position - b.position || a.deadline.localeCompare(b.deadline));
   const metaIds = new Set(metas.map((m) => m.id));
   const bandKey = (o: DObjective) =>
@@ -562,16 +686,18 @@ export function layout(
   const bandDefs: { key: string; meta: GMeta | null }[] = metas.map((m) => ({ key: m.id, meta: m }));
   if (objectives.some((o) => bandKey(o) === 'none')) bandDefs.push({ key: 'none', meta: null });
 
+  const keep = (p: DProject) => p.status !== 'done' || showDone;
   const sizes = new Map<string, { w: number; h: number; lay: ReturnType<typeof layoutObjective> }>();
   for (const o of objectives) {
-    const lay0 = layoutObjective(d, o.id);
-    const keep = (p: LaidProject) => p.status !== 'done' || showDone(o);
-    const lay = { ...lay0, main: lay0.main.filter(keep), free: lay0.free.filter(keep) };
+    const lay = layoutObjective(d, o.id, keep);
     const w = L.pad * 2 + (lay.cols - 1) * L.colW + L.cardW;
     const mainH = Math.max(1, lay.rows) * L.rowH - (L.rowH - L.cardH);
-    const freeH = lay.freeRows
-      ? L.freeLabel + lay.freeRows * L.rowH - (L.rowH - L.cardH) + L.pad
-      : L.freeLabel + 28;
+    // An upcoming objective has no « Libres » area (nothing can be dropped into it).
+    const freeH = o.ghostOf
+      ? 0
+      : lay.freeRows
+        ? L.freeLabel + lay.freeRows * L.rowH - (L.rowH - L.cardH) + L.pad
+        : L.freeLabel + 28;
     sizes.set(o.id, { w: Math.max(w, 300), h: header + mainH + L.pad + freeH, lay });
   }
   const qx: { quarter: string; x: number; w: number }[] = [];
@@ -584,38 +710,57 @@ export function layout(
   const frames: FrameBox[] = [];
   const nodes = new Map<string, Box>();
   const bands: Band[] = [];
+  const place = (o: DObjective, b: string, q: (typeof qx)[number], fy: number) => {
+    const s = sizes.get(o.id)!;
+    const mainBox = {
+      x: q.x,
+      y: fy + header,
+      w: q.w,
+      h: Math.max(1, s.lay.rows) * L.rowH - (L.rowH - L.cardH) + L.pad,
+    };
+    const freeTop = mainBox.y + mainBox.h;
+    const freeBox = o.ghostOf ? null : { x: q.x, y: freeTop, w: q.w, h: fy + s.h - freeTop };
+    frames.push({ objectiveId: o.id, bandKey: b, x: q.x, y: fy, w: q.w, h: s.h, mainBox, freeBox });
+    for (const p of s.lay.main)
+      nodes.set(p.id, {
+        x: q.x + L.pad + p.col * L.colW,
+        y: mainBox.y + p.row * L.rowH,
+        w: L.cardW,
+        h: L.cardH,
+      });
+    for (const p of s.lay.free)
+      nodes.set(p.id, {
+        x: q.x + L.pad + p.col * L.colW,
+        y: freeTop + L.freeLabel + p.row * L.rowH,
+        w: L.cardW,
+        h: L.cardH,
+      });
+    return fy + s.h + L.frameGap;
+  };
   let y = L.top;
   for (const b of bandDefs) {
-    let bandH = L.metaH;
-    for (const q of qx) {
-      let fy = y;
-      for (const o of objectives.filter((x) => x.quarter === q.quarter && bandKey(x) === b.key)) {
-        const s = sizes.get(o.id)!;
-        const mainBox = {
-          x: q.x,
-          y: fy + header,
-          w: q.w,
-          h: Math.max(1, s.lay.rows) * L.rowH - (L.rowH - L.cardH) + L.pad,
-        };
-        const freeTop = mainBox.y + mainBox.h;
-        const freeBox = { x: q.x, y: freeTop, w: q.w, h: fy + s.h - freeTop };
-        frames.push({ objectiveId: o.id, bandKey: b.key, x: q.x, y: fy, w: q.w, h: s.h, mainBox, freeBox });
-        for (const p of s.lay.main)
-          nodes.set(p.id, {
-            x: q.x + L.pad + p.col * L.colW,
-            y: mainBox.y + p.row * L.rowH,
-            w: L.cardW,
-            h: L.cardH,
-          });
-        for (const p of s.lay.free)
-          nodes.set(p.id, {
-            x: q.x + L.pad + p.col * L.colW,
-            y: freeTop + L.freeLabel + p.row * L.rowH,
-            w: L.cardW,
-            h: L.cardH,
-          });
-        fy += s.h + L.frameGap;
+    const own = objectives.filter((o) => bandKey(o) === b.key);
+    // Recurring series of the band, by title: one slot each, at the same height in every quarter.
+    const series = [...new Set(own.filter((o) => o.recurring).map((o) => o.seriesId))].sort((u, v) => {
+      const t = (id: string) => own.find((o) => o.seriesId === id)!.title;
+      return t(u).localeCompare(t(v)) || u.localeCompare(v);
+    });
+    const inCell = (o: DObjective, q: string) => o.quarter === q;
+    let top = y;
+    for (const sid of series) {
+      let slotH = 0;
+      for (const q of qx) {
+        let fy = top;
+        for (const o of own.filter((o) => o.recurring && o.seriesId === sid && inCell(o, q.quarter)))
+          fy = place(o, b.key, q, fy);
+        slotH = Math.max(slotH, fy - top);
       }
+      top += slotH;
+    }
+    let bandH = Math.max(L.metaH, top - y - L.frameGap);
+    for (const q of qx) {
+      let fy = top;
+      for (const o of own.filter((o) => !o.recurring && inCell(o, q.quarter))) fy = place(o, b.key, q, fy);
       bandH = Math.max(bandH, fy - y - L.frameGap);
     }
     bands.push({

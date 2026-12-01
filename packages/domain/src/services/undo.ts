@@ -1,0 +1,195 @@
+// D-197: « Annuler » a line of the journal (F-25). The values before the change come back through the normal
+// functions (same rules, same journal: the undo writes its own lines, stamped `undo_of`). Only the latest change of
+// an element can be undone (an older one would erase the newer ones); a creation is undone by deleting it; a
+// deletion cannot be undone (the nightly backup is the safety net). An applied plan draft is undone as a whole.
+import { and, eq, getTableColumns, inArray, isNull, schema, sql } from '@memento/db';
+import { type Ctx, ctxNowIso, tx } from '../context.ts';
+import { DomainError, NotFoundError } from '../errors.ts';
+import {
+  domainPatch,
+  groupPatch,
+  metaObjectivePatch,
+  objectivePatch,
+  projectPatch,
+  taskPatch,
+} from '../schemas.ts';
+import { deleteMetaObjective, deleteObjective, deleteProject, deleteTask } from './deletion.ts';
+import { setProjectDependencies } from './dependencies.ts';
+import { extendProject, getProject, setProjectGroups, setProjectMonth, updateProject } from './projects.ts';
+import {
+  deleteGroup,
+  deleteResource,
+  updateDomain,
+  updateGroup,
+  updateMetaObjective,
+  updateObjective,
+} from './referential.ts';
+import { completeTask, getTaskRow, moveTask, uncompleteTask, updateTask } from './tasks.ts';
+
+const { auditLog } = schema;
+type Line = typeof auditLog.$inferSelect;
+/** Journal lines with their write order (rowid: several lines may share the same instant). */
+type Seq = Line & { seq: number };
+const withSeq = { ...getTableColumns(auditLog), seq: sql<number>`${auditLog}.rowid` };
+const later = (o: Seq, l: Seq) => o.seq > l.seq;
+type Diff = Record<string, [unknown, unknown]>;
+
+/** Journal elements that can be undone, and the fields of their usual update. */
+const PATCH_FIELDS: Record<string, string[]> = {
+  project: Object.keys(projectPatch.shape).filter((k) => k !== 'status'),
+  task: Object.keys(taskPatch.shape).filter((k) => k !== 'status' && k !== 'doneAt'),
+  objective: Object.keys(objectivePatch.shape),
+  meta_objective: Object.keys(metaObjectivePatch.shape),
+  group: Object.keys(groupPatch.shape),
+  domain: Object.keys(domainPatch.shape),
+};
+const DELETE: Record<string, (ctx: Ctx, id: string) => unknown> = {
+  project: deleteProject,
+  task: deleteTask,
+  objective: deleteObjective,
+  meta_objective: deleteMetaObjective,
+  group: deleteGroup,
+  resource: deleteResource,
+};
+/** Project fields set by their own function (never by the generic update). */
+const PROJECT_SPECIAL = ['status', 'monthFlag', 'dependsOn', 'groupIds', 'extendNextMonth'];
+
+const before = (diff: Diff) => Object.fromEntries(Object.entries(diff).map(([k, v]) => [k, v[0]]));
+
+/** What undoing this line does, or null when it cannot be undone. */
+function inverse(line: Line): ((ctx: Ctx) => void) | null {
+  const type = line.entityType;
+  const id = line.entityId;
+  if (line.action === 'delete') return null;
+  if (line.action === 'create') {
+    const del = DELETE[type];
+    return del ? (ctx) => void del(ctx, id) : null;
+  }
+  const old = before((line.diff ?? {}) as Diff);
+  const fields = PATCH_FIELDS[type];
+  if (!fields) return null;
+  const patch = Object.fromEntries(Object.entries(old).filter(([k]) => fields.includes(k)));
+  if (type === 'project') {
+    const special = Object.keys(old).filter((k) => PROJECT_SPECIAL.includes(k));
+    if (!special.length && !Object.keys(patch).length) return null;
+    return (ctx) => {
+      // A status change leaves the month (updateProject): the month it had is read first.
+      const month = ('monthFlag' in old ? old.monthFlag : getProject(ctx, id).monthFlag) as string | null;
+      if ('status' in old) {
+        // « actif » = « prêt » + the current month: the month below makes it active again.
+        const to = old.status === 'active' ? 'ready' : String(old.status);
+        if (getProject(ctx, id).status !== to) updateProject(ctx, id, { status: to as never });
+      }
+      if (Object.keys(patch).length) updateProject(ctx, id, patch);
+      if ('groupIds' in old) setProjectGroups(ctx, id, old.groupIds as string[]);
+      if (('monthFlag' in old || old.status === 'active') && getProject(ctx, id).monthFlag !== month)
+        setProjectMonth(ctx, id, month);
+      if ('dependsOn' in old) setProjectDependencies(ctx, id, old.dependsOn as string[]);
+      if ('extendNextMonth' in old) extendProject(ctx, id, !!old.extendNextMonth);
+    };
+  }
+  if (type === 'task') {
+    const status = old.status as string | undefined;
+    if (!status && !('projectId' in old) && !Object.keys(patch).length) return null;
+    return (ctx) => {
+      const now = getTaskRow(ctx, id).status;
+      if (status && status !== now) {
+        if (now === 'done') uncompleteTask(ctx, id);
+        if (status === 'done') completeTask(ctx, id);
+        else if (status !== 'todo' || now === 'cancelled') updateTask(ctx, id, { status: status as never });
+      }
+      if ('projectId' in old) moveTask(ctx, id, old.projectId as string | null);
+      if (Object.keys(patch).length) updateTask(ctx, id, patch);
+    };
+  }
+  if (!Object.keys(patch).length) return null;
+  const update = {
+    objective: updateObjective,
+    meta_objective: updateMetaObjective,
+    group: updateGroup,
+    domain: updateDomain,
+  }[type] as (ctx: Ctx, id: string, patch: Record<string, unknown>) => unknown;
+  return (ctx) => void update(ctx, id, patch);
+}
+
+/**
+ * Lines that keep `line` from being undone: a later change of the same element that can itself be undone and is
+ * still standing (not undone, not written by an undo). Lines of the same batch do not count.
+ */
+function newer(ctx: Ctx, lines: Seq[]): Seq[] {
+  const ids = new Set(lines.map((l) => l.id));
+  const entities = [...new Set(lines.map((l) => l.entityId))];
+  const all = ctx.db.select(withSeq).from(auditLog).where(inArray(auditLog.entityId, entities)).all();
+  return all.filter(
+    (o) =>
+      !ids.has(o.id) &&
+      !o.undoneAt &&
+      !o.undoOf &&
+      inverse(o) &&
+      lines.some((l) => l.entityId === o.entityId && later(o, l)),
+  );
+}
+
+const linesOf = (ctx: Ctx, line: Seq): Seq[] =>
+  line.batchId
+    ? ctx.db.select(withSeq).from(auditLog).where(eq(auditLog.batchId, line.batchId)).all()
+    : [line];
+
+/** D-197: can this journal line be undone now (latest standing change of an undoable kind)? */
+export { withSeq as journalColumns };
+export function undoableIds(ctx: Ctx, lines: Seq[]): Set<string> {
+  const out = new Set<string>();
+  const candidates = lines.filter((l) => !l.undoneAt && !l.undoOf && inverse(l));
+  if (!candidates.length) return out;
+  const entities = [...new Set(candidates.map((l) => l.entityId))];
+  const all = ctx.db.select(withSeq).from(auditLog).where(inArray(auditLog.entityId, entities)).all();
+  const standing = all.filter((o) => !o.undoneAt && !o.undoOf && inverse(o));
+  for (const l of candidates) {
+    const blocked = standing.some(
+      (o) =>
+        o.entityId === l.entityId && (l.batchId ? o.batchId !== l.batchId : o.id !== l.id) && later(o, l),
+    );
+    if (!blocked) out.add(l.id);
+  }
+  return out;
+}
+
+export function undoChange(ctx: Ctx, id: string) {
+  return tx(ctx, () => {
+    const line = ctx.db.select(withSeq).from(auditLog).where(eq(auditLog.id, id)).get();
+    if (!line) throw new NotFoundError('audit_log', id);
+    if (line.undoneAt) throw new DomainError('UNDO_DONE', 'Ce changement a déjà été annulé.');
+    const lines = linesOf(ctx, line)
+      .filter((l) => !l.undoneAt)
+      .sort((a, b) => b.seq - a.seq);
+    const steps = lines.map((l) => ({ l, run: inverse(l) }));
+    if (!line.batchId && !steps[0].run)
+      throw new DomainError(
+        'UNDO_NOT_POSSIBLE',
+        'Ce changement ne peut pas être annulé (une suppression, un ordre…).',
+      );
+    if (line.undoOf)
+      throw new DomainError('UNDO_NOT_POSSIBLE', 'Une annulation ne s’annule pas : refais le changement.');
+    if (newer(ctx, lines).length)
+      throw new DomainError(
+        'UNDO_NOT_LATEST',
+        'Modifié depuis : annule d’abord le changement le plus récent de cet élément.',
+      );
+    const uctx: Ctx = { ...ctx, batchId: undefined, undoOf: line.id };
+    for (const s of steps) s.run?.(uctx);
+    ctx.db
+      .update(auditLog)
+      .set({ undoneAt: ctxNowIso(ctx), reviewedAt: ctxNowIso(ctx) })
+      .where(
+        and(
+          inArray(
+            auditLog.id,
+            lines.map((l) => l.id),
+          ),
+          isNull(auditLog.undoneAt),
+        ),
+      )
+      .run();
+    return { undone: lines.length };
+  });
+}

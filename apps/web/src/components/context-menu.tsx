@@ -281,6 +281,19 @@ function TaskItems({ t, onClose }: { t: Task; onClose: () => void }) {
           })
         }
       />
+      <span aria-hidden style={{ borderTop: '1px solid var(--divider)', margin: '4px 0' }} />
+      {t.projectId && (
+        <Item
+          label={t.isFree ? '✓ Libre' : 'Libre'}
+          disabled={run.isPending}
+          onClick={() => run.mutate(() => patch(`/tasks/${t.id}`, { isFree: !t.isFree }))}
+        />
+      )}
+      <Item
+        label={t.isExperience ? '✓ Expérience' : 'Expérience'}
+        disabled={run.isPending}
+        onClick={() => run.mutate(() => patch(`/tasks/${t.id}`, { isExperience: !t.isExperience }))}
+      />
     </>
   );
 }
@@ -354,6 +367,16 @@ function ProjectItems({ p, onClose }: { p: Project; onClose: () => void }) {
           })
         }
       />
+      {p.objectiveId && (
+        <>
+          <span aria-hidden style={{ borderTop: '1px solid var(--divider)', margin: '4px 0' }} />
+          <Item
+            label={p.isFree ? '✓ Libre' : 'Libre'}
+            disabled={run.isPending}
+            onClick={() => run.mutate(() => patch(`/projects/${p.id}`, { isFree: !p.isFree }))}
+          />
+        </>
+      )}
     </>
   );
 }

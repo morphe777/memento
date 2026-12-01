@@ -6,7 +6,7 @@ import { Link, useBlocker } from '@tanstack/react-router';
 import { type ReactNode, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { DomainFilter, ErrorBox, InfoTip, Loading, PageHeader, Panel } from '../components/ui.tsx';
 import { ApiError, get, post } from '../lib/api.ts';
-import { CLOSED_STYLE, fmtDate, fmtMin, isClosed, STATUS_LABEL } from '../lib/format.ts';
+import { CLOSED_STYLE, fmtDate, fmtMin, fmtMonthName, isClosed, STATUS_LABEL } from '../lib/format.ts';
 import { toast, useDomainLookup, useIsPhone, useMe } from '../lib/hooks.ts';
 import {
   type Box,
@@ -18,6 +18,8 @@ import {
   detachObjective,
   diff,
   draftFromGraph,
+  ghostsFromGraph,
+  isGhost,
   isStart,
   L,
   layout,
@@ -32,6 +34,7 @@ import {
   quarterLabel,
   rebase,
   unlink,
+  withGhosts,
   wouldLoop,
 } from '../lib/plan-model.ts';
 import type { PlanGraph, PlanPreview, ProjectDetail } from '../lib/types.ts';
@@ -229,10 +232,10 @@ function PlanEditor({
 
   const { ops, changes } = useMemo(() => diff(base, draft), [base, draft]);
   const looseIds = new Set(loose.map((l) => l.id));
-  const lay = useMemo(
-    () => layout(draft, graph.metas, graph.quarters, (o) => showDone || o.quarter === graph.currentQuarter),
-    [draft, graph, showDone],
-  );
+  // D-194: the upcoming occurrences are drawn with the draft, never part of it.
+  const ghosts = useMemo(() => ghostsFromGraph(graph), [graph]);
+  const shown = useMemo(() => withGhosts(draft, ghosts), [draft, ghosts]);
+  const lay = useMemo(() => layout(shown, graph.metas, graph.quarters, showDone), [shown, graph, showDone]);
 
   // CA-29: capacity and alerts recomputed on the draft, before « Appliquer » (debounced POST /plan/preview).
   const [opsKey, setOpsKey] = useState('');
@@ -316,11 +319,12 @@ function PlanEditor({
     if (!overEl(svgRef.current, cx, cy)) return null;
     const p = toWorld(cx, cy);
     for (const [id, b] of lay.nodes)
-      if (id !== skip && inside(b, p, coarse ? 10 : 0))
+      if (id !== skip && !isGhost(id) && inside(b, p, coarse ? 10 : 0))
         return { type: 'project', id, half: p.x > b.x + b.w / 2 ? 'right' : 'left' };
     for (const band of lay.bands)
       if (band.metaBox && band.meta && inside(band.metaBox, p)) return { type: 'meta', id: band.meta.id };
     for (const f of lay.frames) {
+      if (isGhost(f.objectiveId)) continue;
       if (f.freeBox && inside(f.freeBox, p)) return { type: 'free', objectiveId: f.objectiveId };
       if (inside(f, p)) return { type: 'objective', objectiveId: f.objectiveId };
     }
@@ -341,6 +345,7 @@ function PlanEditor({
       .filter(
         (f) =>
           f.objectiveId !== id &&
+          !isGhost(f.objectiveId) &&
           f.bandKey === (band?.key ?? 'none') &&
           draft.objectives[f.objectiveId].quarter === col.quarter,
       )
@@ -371,7 +376,7 @@ function PlanEditor({
   const pointers = useRef(new Map<number, { x: number; y: number }>());
   const pinch = useRef<{ d: number; k: number } | null>(null);
 
-  const projectTitle = (id: string) => draft.projects[id]?.title ?? '';
+  const projectTitle = (id: string) => shown.projects[id]?.title ?? '';
   const objTitle = (id: string) => draft.objectives[id]?.title ?? '';
   const loops = (d: Drag | null): boolean => {
     if (d?.kind !== 'port' || d.from.type !== 'project' || d.hit?.type !== 'project') return false;
@@ -589,11 +594,11 @@ function PlanEditor({
   };
 
   // ---------- Rendering helpers ----------
-  const highlight = hover && !drag ? chainOf(draft, hover) : null;
+  const highlight = hover && !drag ? chainOf(shown, hover) : null;
   const dim = (id: string) => (highlight && !highlight.has(id) ? 0.25 : 1);
   const objQuarter = (pid: string) => {
-    const p = draft.projects[pid];
-    return p?.objectiveId ? draft.objectives[p.objectiveId]?.quarter : undefined;
+    const p = shown.projects[pid];
+    return p?.objectiveId ? shown.objectives[p.objectiveId]?.quarter : undefined;
   };
   // iPad (user request 01/11/2026): dots 30 % smaller than the former 44 px, still easy to grab.
   const portR = coarse ? 15 : 7;
@@ -685,7 +690,7 @@ function PlanEditor({
     const mb = band.metaBox;
     // Start arrows go into the objectives of the meta-objective's earliest quarter on the plan (Q-03): the later
     // quarters start from their own prerequisites, an arrow from the meta would cross the frames in between.
-    const own = lay.frames.filter((f) => draft.objectives[f.objectiveId].metaObjectiveId === band.meta!.id);
+    const own = lay.frames.filter((f) => shown.objectives[f.objectiveId].metaObjectiveId === band.meta!.id);
     const firstX = Math.min(...own.map((f) => f.x));
     const firstIds = new Set(own.filter((f) => f.x === firstX).map((f) => f.objectiveId));
     for (const p of Object.values(draft.projects)) {
@@ -704,7 +709,7 @@ function PlanEditor({
     }
   }
   const pairs: { a: string; b: string; na: Box; nb: Box }[] = [];
-  for (const p of Object.values(draft.projects)) {
+  for (const p of Object.values(shown.projects)) {
     const nb = lay.nodes.get(p.id);
     if (!nb) continue;
     for (const a of p.dependsOn) {
@@ -718,8 +723,8 @@ function PlanEditor({
   // D-104: a dependency line takes the colour of the domain of its meta-objective (of the waiting project).
   const metaDomain = new Map(graph.metas.map((m) => [m.id, m.domainId]));
   const lineColor = (pid: string) => {
-    const p = draft.projects[pid];
-    const o = p?.objectiveId ? draft.objectives[p.objectiveId] : undefined;
+    const p = shown.projects[pid];
+    const o = p?.objectiveId ? shown.objectives[p.objectiveId] : undefined;
     const dom =
       (o?.metaObjectiveId && metaDomain.get(o.metaObjectiveId)) || o?.domainId || p?.primaryDomainId;
     return dom ? dl.color(dom) : 'var(--text-muted)';
@@ -790,11 +795,45 @@ function PlanEditor({
             Terminés
           </label>
           <InfoTip>
-            <strong>Couleurs des projets.</strong> Bord plein à la couleur du domaine : projet du mois (en
-            cours). Bord gris : prêt, en pause ou terminé. Pointillés : idée, ou projet libre. Liseré épais à
-            gauche : son domaine principal n'est pas celui filtré (projet connexe). Les traits de dépendance
-            prennent la couleur du domaine du méta-objectif ; rouge pointillé : l'ordre des trimestres est
-            inversé.
+            <span className="tip-p">
+              <b>Terminés</b> : affiche aussi les projets terminés et les objectifs clos.
+            </span>
+            <span className="tip-p">
+              <b>Bord des projets</b>
+              <span className="tip-li">
+                <b>plein, couleur du domaine</b> : projet du mois ;
+              </span>
+              <span className="tip-li">
+                <b>gris</b> : prêt, en pause ou terminé ;
+              </span>
+              <span className="tip-li">
+                <b>pointillés</b> : idée, ou projet libre ;
+              </span>
+              <span className="tip-li">
+                <b>liseré épais à gauche</b> : projet connexe (son domaine principal n'est pas celui filtré).
+              </span>
+            </span>
+            <span className="tip-p">
+              <b>Récurrents</b>
+              <span className="tip-li">
+                <b>↻</b> : objectif ou projet récurrent, toujours en tête, sur la même ligne d'un trimestre à
+                l'autre ;
+              </span>
+              <span className="tip-li">
+                <b>pointillés de couleur</b> : occurrences à venir, créées quand la précédente se termine ;
+                leur charge compte dans le trimestre. Clic : l'original.
+              </span>
+            </span>
+            <span className="tip-p">
+              <b>✂</b> : projet à découper (ses dates couvrent plus d'un mois).
+            </span>
+            <span className="tip-p">
+              <b>Flèches</b>
+              <span className="tip-li">couleur du domaine du méta-objectif ;</span>
+              <span className="tip-li">
+                <b>rouge pointillé</b> : ordre des trimestres inversé.
+              </span>
+            </span>
           </InfoTip>
         </ToolGroup>
         {readOnly && phone && (
@@ -951,7 +990,7 @@ function PlanEditor({
                         mois
                       </text>
                     )}
-                    {!lay.frames.some((f) => draft.objectives[f.objectiveId].quarter === q.quarter) && (
+                    {!lay.frames.some((f) => shown.objectives[f.objectiveId].quarter === q.quarter) && (
                       <text
                         x={q.x + q.w / 2}
                         y={(lay.bands[0]?.y ?? L.top) + 60}
@@ -1092,11 +1131,12 @@ function PlanEditor({
 
               {/* Objective frames (V-22 §4.3). */}
               {lay.frames.map((f) => {
-                const o = draft.objectives[f.objectiveId];
+                const o = shown.objectives[f.objectiveId];
+                const upcoming = !!o.ghostOf; // D-194: an upcoming occurrence, dashed, not movable
                 const color = dl.color(o.domainId);
                 const red = loopNow && hotFrame === f.objectiveId;
                 const hot = hotFrame === f.objectiveId;
-                const empty = !Object.values(draft.projects).some(
+                const empty = !Object.values(shown.projects).some(
                   (p) => p.objectiveId === o.id && lay.nodes.has(p.id),
                 );
                 return (
@@ -1119,32 +1159,42 @@ function PlanEditor({
                       fill={color}
                       fillOpacity={0.07}
                       stroke={red ? 'var(--status-red)' : hot ? color : color}
-                      strokeOpacity={red || hot ? 1 : 0.35}
-                      strokeWidth={red || hot ? 2 : 1}
+                      strokeOpacity={red || hot ? 1 : upcoming ? 0.7 : 0.35}
+                      strokeWidth={red || hot ? 2 : upcoming ? 1.5 : 1}
+                      strokeDasharray={upcoming ? '6 5' : undefined}
                     />
                     <foreignObject x={f.x} y={f.y} width={f.w} height={lay.header}>
                       <div
                         className="pv-handle"
                         onPointerDown={(e) =>
-                          start(
-                            {
-                              kind: 'objective',
-                              id: o.id,
-                              from: 'canvas',
-                              cx: e.clientX,
-                              cy: e.clientY,
-                              moved: false,
-                              target: null,
-                              overReserve: false,
-                            },
-                            e,
-                          )
+                          upcoming
+                            ? e.stopPropagation()
+                            : start(
+                                {
+                                  kind: 'objective',
+                                  id: o.id,
+                                  from: 'canvas',
+                                  cx: e.clientX,
+                                  cy: e.clientY,
+                                  moved: false,
+                                  target: null,
+                                  overReserve: false,
+                                },
+                                e,
+                              )
                         }
-                        title="Clic : modifier l'objectif · glisser : changer de trimestre ou d'ordre"
+                        onClick={() =>
+                          upcoming && !readOnly && setEditing({ kind: 'objective', id: o.ghostOf! })
+                        }
+                        title={
+                          upcoming
+                            ? "À venir (récurrent) : créé quand l'occurrence actuelle sera close · clic : modifier l'objectif actuel"
+                            : "Clic : modifier l'objectif · glisser : changer de trimestre ou d'ordre"
+                        }
                         style={{
                           height: '100%',
                           padding: coarse ? '12px 0' : '9px 0', // side padding on each line (iPad, see above)
-                          cursor: readOnly ? 'default' : 'move',
+                          cursor: readOnly ? 'default' : upcoming ? 'pointer' : 'move',
                           display: 'flex',
                           flexDirection: 'column',
                           gap: 2,
@@ -1170,7 +1220,8 @@ function PlanEditor({
                               textOverflow: 'ellipsis',
                             }}
                           >
-                            {readOnly ? '' : '⋮⋮ '}
+                            {readOnly || upcoming ? '' : '⋮⋮ '}
+                            {upcoming ? 'À venir · ' : o.recurring ? '↻ ' : ''}
                             {quarterLabel(o.quarter)} · deadline {fmtDate(o.deadline)}
                           </span>
                           {o.smart && (
@@ -1196,7 +1247,7 @@ function PlanEditor({
                         </span>
                       </div>
                     </foreignObject>
-                    {empty && (
+                    {empty && !upcoming && (
                       <text
                         x={f.x + f.w / 2}
                         y={f.mainBox.y + 40}
@@ -1292,7 +1343,7 @@ function PlanEditor({
                     strokeWidth={2}
                     strokeDasharray={e.bad ? '6 4' : undefined}
                   />
-                  {!readOnly && (
+                  {!readOnly && !isGhost(e.a) && !isGhost(e.b) && (
                     <path
                       d={e.d}
                       className="pv-edge-hit"
@@ -1324,10 +1375,10 @@ function PlanEditor({
               {[...lay.nodes].map(([id, b]) => (
                 <ProjectNode
                   key={id}
-                  p={draft.projects[id]}
+                  p={shown.projects[id]}
                   box={b}
-                  draft={draft}
-                  free={draft.projects[id].isFree}
+                  draft={shown}
+                  free={shown.projects[id].isFree && !shown.projects[id].recurring}
                   domainIds={domainIds}
                   opacity={dim(id) * (drag?.kind === 'project' && drag.id === id && drag.moved ? 0.4 : 1)}
                   portR={portR}
@@ -1340,7 +1391,13 @@ function PlanEditor({
                         : null
                   }
                   onHover={(on) => !drag && setHover(on ? id : null)}
-                  onDown={(e) =>
+                  onDown={(e) => {
+                    const src = shown.projects[id].ghostOf;
+                    if (src) {
+                      e.stopPropagation();
+                      setEditing({ kind: 'project', id: src });
+                      return;
+                    }
                     start(
                       {
                         kind: 'project',
@@ -1352,11 +1409,11 @@ function PlanEditor({
                         hit: null,
                       },
                       e,
-                    )
-                  }
+                    );
+                  }}
                   onTap={() => {
                     setHover(id);
-                    setDetail(id);
+                    setDetail(shown.projects[id].ghostOf ?? id);
                   }}
                   onPort={(e) => {
                     const w = toWorld(e.clientX, e.clientY);
@@ -1557,14 +1614,17 @@ function ProjectNode({
 }) {
   const dl = useDomainLookup();
   const color = dl.color(p.primaryDomainId);
+  // D-194: an upcoming occurrence follows the previous one by construction: no « Attend ».
   const waiting = p.dependsOn.filter((id) => {
+    if (p.ghostOf) return false;
     const s = draft.projects[id]?.status;
     return s && s !== 'done' && s !== 'abandoned';
   });
   const related = domainIds.length > 0 && !domainIds.includes(p.primaryDomainId ?? '');
   const done = p.status === 'done';
-  const muted = done || p.status === 'paused';
-  const badge =
+  const upcoming = !!p.ghostOf; // D-194: an upcoming occurrence (dashed, not movable)
+  const muted = done || p.status === 'paused' || upcoming;
+  const baseBadge =
     p.status === 'active'
       ? '▶ Du mois'
       : p.status === 'ready'
@@ -1576,8 +1636,12 @@ function ProjectNode({
             : done
               ? '✓ Terminé'
               : (STATUS_LABEL[p.status] ?? p.status);
-  const border =
-    p.status === 'active'
+  const badge = upcoming
+    ? `↻ ${p.month ? fmtMonthName(p.month) : 'à venir'}`
+    : `${p.recurring ? '↻ ' : ''}${p.warnings.length ? '✂ ' : ''}${baseBadge}`;
+  const border = upcoming
+    ? `1.5px dashed ${color}`
+    : p.status === 'active'
       ? `2px solid ${color}`
       : p.status === 'idea' || free
         ? '1.5px dashed var(--btn-border)'
@@ -1592,7 +1656,11 @@ function ProjectNode({
         <div
           onPointerDown={readOnly ? undefined : onDown}
           onClick={readOnly ? onTap : undefined}
-          title={readOnly ? p.title : `${p.title} · clic : modifier`}
+          title={
+            upcoming
+              ? `${p.title} · à venir (récurrent) : créé quand l'occurrence précédente sera terminée · clic : modifier le projet actuel`
+              : `${p.title}${p.warnings.length ? ' · ✂ à découper : plus d’un mois' : ''}${readOnly ? '' : ' · clic : modifier'}`
+          }
           style={{
             height: '100%',
             boxSizing: 'border-box',
@@ -1604,7 +1672,7 @@ function ProjectNode({
             display: 'flex',
             flexDirection: 'column',
             justifyContent: 'space-between',
-            cursor: readOnly ? 'pointer' : 'move',
+            cursor: readOnly || upcoming ? 'pointer' : 'move',
             fontFamily: 'var(--font-sans)',
             touchAction: 'none',
             overflow: 'hidden',
@@ -1686,7 +1754,7 @@ function ProjectNode({
           strokeWidth={2}
         />
       )}
-      {!readOnly && (
+      {!readOnly && !upcoming && (
         <circle
           cx={box.x + box.w}
           cy={box.y + box.h / 2}

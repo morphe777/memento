@@ -270,7 +270,7 @@ describe('Vue Plan — model and rules', () => {
     expect(alerts[0].target).toEqual({ type: 'project', id: y.id });
   });
 
-  it('CA-09 an unfinished monthly project is closed without carry-over; the new occurrence has no dependency', () => {
+  it('CA-09 an unfinished monthly project is closed without carry-over; the new occurrence waits only for it (D-194)', () => {
     const ctx = makeCtx();
     const o = createObjective(ctx, { title: 'Obj', deadline: '2026-12-20' });
     const before = mk(ctx, 'Avant', { objectiveId: o.id });
@@ -288,7 +288,8 @@ describe('Vue Plan — model and rules', () => {
     expect(next).toBeTruthy();
     expect(next.title).toBe('Revue');
     expect(next.status).not.toBe('done');
-    expect(depsOf(ctx, next.id)).toEqual([]);
+    expect(depsOf(ctx, next.id)).toEqual([rec.id]); // D-194: the series is one chain, never blocking
+    expect(getProject(ctx, next.id).waitingOn).toEqual([]);
     const pointingAtNext = ctx.db
       .select()
       .from(schema.projectDependency)

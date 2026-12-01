@@ -486,7 +486,7 @@ export function ObjectivePanel({
                   <option value={1}>1 · faible</option>
                 </select>
               </Field>
-              <Field label="Description" hint="Markdown accepté · modèle repris de Configuration › Templates">
+              <Field label="Description" hint="Markdown accepté · modèle repris de Configuration › Modèles">
                 <AiDescribe
                   request={{ kind: 'objective', title: f.title, parentId: f.metaObjectiveId || undefined }}
                   current={f.description}
@@ -792,7 +792,7 @@ export function MetaPanel({
         )}
       </div>
       {
-        <Field label="Description" hint="Markdown accepté · modèle repris de Configuration › Templates">
+        <Field label="Description" hint="Markdown accepté · modèle repris de Configuration › Modèles">
           <AiDescribe
             request={meta ? { kind: 'meta_objective', id: meta.id } : { kind: 'meta_objective', title }}
             current={description}

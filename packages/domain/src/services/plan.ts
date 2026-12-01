@@ -6,12 +6,14 @@ import { audit, type Ctx, ctxNow, ctxNowIso, newId, tx } from '../context.ts';
 import { ConflictError, DomainError, NotFoundError } from '../errors.ts';
 import { isOnVacation } from '../rules/daily.ts';
 import { type DepEdge, monthsLeftInQuarter, objectivePathMonths } from '../rules/plan.ts';
+import { upcomingPlanOccurrences } from '../rules/recurrence.ts';
 import { quarterKey, uuid } from '../schemas.ts';
 import { getSettings } from '../settings.ts';
 import {
   addDays,
   fmtMin,
   isoWeekOf,
+  monthOf,
   parisDate,
   quarterEnd,
   quarterOf,
@@ -128,15 +130,63 @@ export interface QuarterCapacity {
   longestPath: number;
 }
 
+type SerializedProject = ReturnType<typeof serializeProjects>[number];
+
+/** D-194: upcoming occurrences of the recurring objectives and projects (only the latest of each series repeats). */
+function upcomingOf(
+  objectives: (typeof objective.$inferSelect)[],
+  projects: SerializedProject[],
+  lastQuarter: string,
+  today: string,
+) {
+  const renewedO = new Set(objectives.map((o) => o.previousId));
+  const renewedP = new Set(projects.map((p) => p.previousId));
+  return upcomingPlanOccurrences({
+    objectives: objectives.map((o) => ({
+      id: o.id,
+      quarter: o.quarter,
+      deadline: o.deadline,
+      recurrence: o.recurrence,
+      projects: OPEN_OBJECTIVE.has(o.status) && !renewedO.has(o.id),
+    })),
+    projects: projects.map((p) => ({
+      id: p.id,
+      objectiveId: p.objectiveId,
+      recurrence: p.recurrence,
+      monthFlag: p.monthFlag,
+      projects: OPEN_PROJECT.has(p.status) && !renewedP.has(p.id),
+      loadMin: p.taskStats.totalMin,
+    })),
+    currentMonth: monthOf(today),
+    lastQuarter,
+  });
+}
+
+/** D-194: root of a series of occurrences (previous_id chain); a non-recurring item is its own series. */
+function seriesOf(rows: { id: string; previousId: string | null }[]) {
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  return (id: string) => {
+    let cur = byId.get(id);
+    for (let i = 0; i < 100 && cur?.previousId && byId.has(cur.previousId); i++)
+      cur = byId.get(cur.previousId);
+    return cur?.id ?? id;
+  };
+}
+
 function capacityOf(
   ctx: Ctx,
   quarters: string[],
   today: string,
   objectives: (typeof objective.$inferSelect)[],
-  projects: { id: string; status: string; objectiveId: string | null }[],
+  projects: SerializedProject[],
   deps: DepEdge[],
 ): QuarterCapacity[] {
   const loads = quarterLoads(ctx);
+  // D-194: the work of the upcoming occurrences counts in their quarter (the plan shows their impact).
+  for (const u of upcomingOf(objectives, projects, quarters[quarters.length - 1], today).projects) {
+    const q = quarterOf(`${u.month}-01`);
+    loads.set(q, (loads.get(q) ?? 0) + u.loadMin);
+  }
   return quarters.map((q) => {
     const paths = objectives
       .filter((o) => o.quarter === q && OPEN_OBJECTIVE.has(o.status))
@@ -365,6 +415,8 @@ export function getPlanGraph(ctx: Ctx, q: PlanGraphQuery = {}) {
     );
   const shownObjectiveIds = new Set(shownObjectives.map((o) => o.id));
 
+  const projectSeries = seriesOf(allProjects);
+  const objectiveSeries = seriesOf(allObjectives);
   const lite = (p: (typeof allProjects)[number]) => ({
     id: p.id,
     title: p.title,
@@ -379,10 +431,12 @@ export function getPlanGraph(ctx: Ctx, q: PlanGraphQuery = {}) {
     remainingMin: p.taskStats.totalMin - p.taskStats.doneMin,
     unknownSize: p.taskStats.todo === 0 || p.taskStats.withoutDuration > 0,
     gaps: p.gaps,
+    warnings: p.warnings,
     dependsOn: p.dependsOn,
     waitingOn: p.waitingOn,
     monthFlag: p.monthFlag,
     recurrence: p.recurrence,
+    seriesId: projectSeries(p.id),
     completedAt: p.completedAt,
   });
   const projects = allProjects.filter(
@@ -397,6 +451,43 @@ export function getPlanGraph(ctx: Ctx, q: PlanGraphQuery = {}) {
         : projects.some((p) => p.id === a.target!.id),
   );
 
+  // D-194: the upcoming occurrences of the objectives shown, and of their recurring projects (nothing is created).
+  const upcomingShown = () => {
+    const u = upcomingOf(allObjectives, allProjects, quarters[quarters.length - 1], today);
+    const objectiveById = new Map(allObjectives.map((o) => [o.id, o]));
+    const projectById = new Map(allProjects.map((p) => [p.id, p]));
+    const objectives = u.objectives
+      .filter((x) => shownObjectiveIds.has(x.sourceId))
+      .map((x) => {
+        const o = objectiveById.get(x.sourceId)!;
+        return {
+          ...x,
+          seriesId: objectiveSeries(o.id),
+          title: o.title,
+          outcomeTitle: o.outcomeTitle,
+          metaObjectiveId: o.metaObjectiveId && metaIds.has(o.metaObjectiveId) ? o.metaObjectiveId : null,
+          recurrence: o.recurrence,
+          domainId:
+            dominant(projectsOf(o.id)) ??
+            (o.metaObjectiveId ? (metaDomain.get(o.metaObjectiveId) ?? null) : null),
+        };
+      });
+    const shownKeys = new Set([...shownObjectiveIds, ...objectives.map((x) => x.key)]);
+    const projects = u.projects
+      .filter((x) => shownKeys.has(x.objectiveKey))
+      .map((x) => {
+        const p = projectById.get(x.sourceId)!;
+        return {
+          ...x,
+          seriesId: projectSeries(p.id),
+          title: p.title,
+          recurrence: p.recurrence,
+          primaryDomainId: p.primaryDomainId,
+          domainIds: p.domainIds,
+        };
+      });
+    return { objectives, projects };
+  };
   const graph = {
     version: planVersion(ctx),
     today,
@@ -437,12 +528,14 @@ export function getPlanGraph(ctx: Ctx, q: PlanGraphQuery = {}) {
         smartTarget: o.smartTarget,
         smartCurrent: o.smartCurrent,
         recurrence: o.recurrence,
+        seriesId: objectiveSeries(o.id),
         domainId: dominant(ps) ?? (o.metaObjectiveId ? (metaDomain.get(o.metaObjectiveId) ?? null) : null),
         pathMonths: cap?.paths.find((p) => p.objectiveId === o.id)?.months ?? 0,
         monthsLeft: cap?.monthsLeft ?? 0,
       };
     }),
     projects: projects.map(lite),
+    upcoming: upcomingShown(),
     capacity,
     alerts,
   };

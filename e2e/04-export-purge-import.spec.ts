@@ -17,7 +17,7 @@ test('exported data survives a purge through an import', async ({ page }, testIn
   expect(await titles()).toContain(title);
 
   // Export: a JSON download.
-  await page.goto('/configuration/budget');
+  await page.goto('/configuration/general');
   const download = page.waitForEvent('download');
   await page.getByRole('link', { name: 'Exporter toutes les données (JSON)' }).click();
   const file = testInfo.outputPath('export.json');

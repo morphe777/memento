@@ -131,6 +131,21 @@ export const ACTION_LABEL: Record<string, string> = {
   progress: 'avancement',
   dependency_add: 'prérequis ajouté',
   dependency_remove: 'prérequis retiré',
+  dependency_release: 'prérequis libéré',
+  dependencies: 'prérequis modifiés',
+  month: 'mois changé',
+  month_start: 'devenu projet du mois',
+  month_end: 'sorti du mois',
+  month_extend: 'prolongé au mois suivant',
+  extend: 'prolongé',
+  unextend: 'prolongation retirée',
+  quarter: 'trimestre changé',
+  keep: 'gardé',
+  recurrence_missed: 'clos en fin de mois',
+  status_ready: 'remis « prêt »',
+  status_idea: 'remis en idée',
+  status_paused: 'mis en pause',
+  status_abandoned: 'abandonné',
 };
 
 /**

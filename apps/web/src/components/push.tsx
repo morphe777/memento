@@ -113,8 +113,7 @@ export function PushConfig() {
       : 'Ce navigateur ne gère pas les notifications push.'
     : null;
   return (
-    <div className="flex flex-col gap-3 pt-2" style={{ borderTop: '1px solid var(--divider)' }}>
-      <h3 className="h2 m-0">Canal : cet appareil</h3>
+    <div className="flex flex-col gap-3">
       <p className="m-0 text-[13px]" style={{ color: 'var(--text-muted)' }}>
         Les messages cochés plus haut arrivent en notification, comme une app : un toucher ouvre la page. À
         activer sur chaque appareil (iPhone, iPad, PC).

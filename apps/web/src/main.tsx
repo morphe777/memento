@@ -236,7 +236,7 @@ const notificationRoute = createRoute({
 const reviewRoute = route('/journal', ReviewPage);
 const oldReviewRoute = route('/a-revoir', () => <Navigate to="/journal" />);
 const configIndexRoute = route('/configuration', () => (
-  <Navigate to="/configuration/$onglet" params={{ onglet: 'budget' }} />
+  <Navigate to="/configuration/$onglet" params={{ onglet: 'general' }} />
 ));
 const configRoute = createRoute({
   getParentRoute: () => rootRoute,

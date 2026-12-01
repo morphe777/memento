@@ -13,6 +13,7 @@ import {
   promotionGaps,
   readiness,
   resolveProjectDomains,
+  tooLongWarnings,
 } from '../rules/projects.ts';
 import { upcomingObjectiveOccurrences } from '../rules/recurrence.ts';
 import type { ProjectCreate, ProjectPatch } from '../schemas.ts';
@@ -143,6 +144,8 @@ export function serializeProjects(ctx: Ctx, rows: ProjectRow[]) {
         workLeftMin: by('todo')?.workMinutes ?? 0,
         withoutDuration: (by('todo')?.noDuration ?? 0) + (by('done')?.noDuration ?? 0),
       },
+      /** D-195: warnings that never block (« à découper »). */
+      warnings: tooLongWarnings(r),
       /** RB-02 gaps (D-42): a « prêt » project with gaps is flagged « à compléter ». */
       gaps: promotionGaps({
         successCriterion: r.successCriterion,

@@ -797,7 +797,7 @@ function SettingsLink({ active, onClick }: { active: boolean; onClick?: () => vo
     <Link
       onClick={onClick}
       to="/configuration/$onglet"
-      params={{ onglet: 'budget' }}
+      params={{ onglet: 'general' }}
       aria-label="Configuration"
       title="Configuration"
       className="icon-btn hover:no-underline"
