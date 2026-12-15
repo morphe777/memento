@@ -1005,7 +1005,18 @@ export async function buildApp(opts: AppOptions) {
   // Static web app (built SPA) with client-side routing fallback.
   const dist = opts.webDist ?? resolve(import.meta.dirname, '../../web/dist');
   if (existsSync(resolve(dist, 'index.html'))) {
-    await app.register(fastifyStatic, { root: dist, wildcard: true });
+    // D-212: the build names /assets/ files by their content, so the browser keeps them; everything else (the page,
+    // the service worker) is checked at each opening. The build also writes the compressed copies (vite.config.ts).
+    await app.register(fastifyStatic, {
+      root: dist,
+      wildcard: true,
+      preCompressed: true,
+      cacheControl: false,
+      setHeaders: (res, path) => {
+        const asset = path.startsWith(resolve(dist, 'assets'));
+        res.header('cache-control', asset ? 'public, max-age=31536000, immutable' : 'no-cache');
+      },
+    });
     app.setNotFoundHandler((req, reply) => {
       if (req.method === 'GET' && !req.url.startsWith('/api/') && !/\.[a-z0-9]+(\?|$)/i.test(req.url)) {
         return reply.sendFile('index.html');

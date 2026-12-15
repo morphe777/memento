@@ -119,6 +119,34 @@ describe('C-02 authentication follows the route, not the raw URL', () => {
   });
 });
 
+describe('D-212 the front loads fast', () => {
+  it('files named by their content are kept by the browser and sent compressed; pages are always checked', async () => {
+    const dist = mkdtempSync(join(tmpdir(), 'memento-web-'));
+    try {
+      mkdirSync(join(dist, 'assets'));
+      writeFileSync(join(dist, 'index.html'), '<!doctype html><title>Mémento</title>');
+      writeFileSync(join(dist, 'sw.js'), '// sw');
+      writeFileSync(join(dist, 'assets', 'a.js'), 'console.log(1)');
+      writeFileSync(join(dist, 'assets', 'a.js.br'), 'compressed');
+      const w = await setup(dist);
+      const get = (url: string, encoding = 'br') =>
+        w.app.inject({ method: 'GET', url, headers: { 'accept-encoding': encoding } });
+      const js = await get('/assets/a.js');
+      expect(js.headers['cache-control']).toBe('public, max-age=31536000, immutable');
+      expect(js.headers['content-encoding']).toBe('br');
+      expect(js.headers['content-type']).toContain('javascript');
+      expect((await get('/assets/a.js', 'identity')).body).toBe('console.log(1)');
+      // A new version must be seen at the next opening.
+      for (const url of ['/', '/semaine', '/sw.js'])
+        expect((await get(url)).headers['cache-control'], url).toBe('no-cache');
+      // A file of an older version is gone: a 404, never the page.
+      expect((await get('/assets/old.js')).statusCode).toBe(404);
+    } finally {
+      rmSync(dist, { recursive: true, force: true });
+    }
+  });
+});
+
 describe('C-04 the AI cannot erase its traces', () => {
   let s: Awaited<ReturnType<typeof setup>>;
   beforeEach(async () => {

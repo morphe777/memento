@@ -5,33 +5,64 @@ import {
   createRouter,
   Navigate,
   Outlet,
+  type RouteComponent,
   RouterProvider,
 } from '@tanstack/react-router';
-import { StrictMode } from 'react';
+import { StrictMode, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
 import './styles.css';
 import { AppShell } from './components/shell.tsx';
 import { Loading } from './components/ui.tsx';
 import { ApiError } from './lib/api.ts';
 import { useMe } from './lib/hooks.ts';
-import { ConfigPage, LoginPage, ReviewPage } from './pages/admin.tsx';
-import { CalendarPageView, type CalendarView } from './pages/calendar.tsx';
-import { CapPage } from './pages/cap.tsx';
-import { ExperiencesPage, type ExperiencesTab } from './pages/experiences.tsx';
+import { lazyPart } from './lib/lazy.ts';
+import type { CalendarView } from './pages/calendar.tsx';
+import type { ExperiencesTab } from './pages/experiences.tsx';
 import { NotificationsPage } from './pages/notifications.tsx';
-import {
-  DomainPage,
-  DomainsPage,
-  MetaObjectivePage,
-  ObjectivePage,
-  ObjectivesPage,
-} from './pages/objectives.tsx';
-import { PlanPage } from './pages/plan.tsx';
-import { IdeasPage, InboxPage, ProjectPage, ProjectsPage } from './pages/projects.tsx';
-import { ReportPage, ReportsPage } from './pages/reports.tsx';
-import { SouvenirPage, type SouvenirsView, SouvenirVerifyPage } from './pages/souvenirs.tsx';
-import { TasksPage, type TaskView } from './pages/tasks.tsx';
+import type { SouvenirsView } from './pages/souvenirs.tsx';
+import type { TaskView } from './pages/tasks.tsx';
 import { WeekPage } from './pages/week.tsx';
+
+// D-212: the app opens on Ma semaine; every other page is loaded when first shown.
+const ConfigPage = lazyPart(() => import('./pages/admin.tsx').then((m) => ({ default: m.ConfigPage })));
+const LoginPage = lazyPart(() => import('./pages/admin.tsx').then((m) => ({ default: m.LoginPage })));
+const ReviewPage = lazyPart(() => import('./pages/admin.tsx').then((m) => ({ default: m.ReviewPage })));
+const CalendarPageView = lazyPart(() =>
+  import('./pages/calendar.tsx').then((m) => ({ default: m.CalendarPageView })),
+);
+const CapPage = lazyPart(() => import('./pages/cap.tsx').then((m) => ({ default: m.CapPage })));
+const ExperiencesPage = lazyPart(() =>
+  import('./pages/experiences.tsx').then((m) => ({ default: m.ExperiencesPage })),
+);
+const DomainPage = lazyPart(() => import('./pages/objectives.tsx').then((m) => ({ default: m.DomainPage })));
+const DomainsPage = lazyPart(() =>
+  import('./pages/objectives.tsx').then((m) => ({ default: m.DomainsPage })),
+);
+const MetaObjectivePage = lazyPart(() =>
+  import('./pages/objectives.tsx').then((m) => ({ default: m.MetaObjectivePage })),
+);
+const ObjectivePage = lazyPart(() =>
+  import('./pages/objectives.tsx').then((m) => ({ default: m.ObjectivePage })),
+);
+const ObjectivesPage = lazyPart(() =>
+  import('./pages/objectives.tsx').then((m) => ({ default: m.ObjectivesPage })),
+);
+const PlanPage = lazyPart(() => import('./pages/plan.tsx').then((m) => ({ default: m.PlanPage })));
+const IdeasPage = lazyPart(() => import('./pages/projects.tsx').then((m) => ({ default: m.IdeasPage })));
+const InboxPage = lazyPart(() => import('./pages/projects.tsx').then((m) => ({ default: m.InboxPage })));
+const ProjectPage = lazyPart(() => import('./pages/projects.tsx').then((m) => ({ default: m.ProjectPage })));
+const ProjectsPage = lazyPart(() =>
+  import('./pages/projects.tsx').then((m) => ({ default: m.ProjectsPage })),
+);
+const ReportPage = lazyPart(() => import('./pages/reports.tsx').then((m) => ({ default: m.ReportPage })));
+const ReportsPage = lazyPart(() => import('./pages/reports.tsx').then((m) => ({ default: m.ReportsPage })));
+const SouvenirPage = lazyPart(() =>
+  import('./pages/souvenirs.tsx').then((m) => ({ default: m.SouvenirPage })),
+);
+const SouvenirVerifyPage = lazyPart(() =>
+  import('./pages/souvenirs.tsx').then((m) => ({ default: m.SouvenirVerifyPage })),
+);
+const TasksPage = lazyPart(() => import('./pages/tasks.tsx').then((m) => ({ default: m.TasksPage })));
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -46,17 +77,24 @@ window.addEventListener('memento:unauthenticated', () => queryClient.setQueryDat
 function Root() {
   const me = useMe();
   if (me.isLoading) return <Loading />;
-  if (!me.data) return <LoginPage />;
+  if (!me.data)
+    return (
+      <Suspense fallback={<Loading />}>
+        <LoginPage />
+      </Suspense>
+    );
   return (
     <AppShell>
-      <Outlet />
+      <Suspense fallback={<Loading />}>
+        <Outlet />
+      </Suspense>
     </AppShell>
   );
 }
 
 const str = (v: unknown) => (typeof v === 'string' && v ? v : undefined);
 const rootRoute = createRootRoute({ component: Root });
-const route = <P extends string>(path: P, component: () => React.ReactNode) =>
+const route = <P extends string>(path: P, component: RouteComponent) =>
   createRoute({ getParentRoute: () => rootRoute, path, component });
 
 const indexRoute = route('/', () => <Navigate to="/semaine" />);
@@ -286,7 +324,8 @@ declare module '@tanstack/react-router' {
 }
 
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
-  navigator.serviceWorker.register('/sw.js').catch(() => {});
+  // After the first screen: it stores the app's files on the device (D-212), which must not delay it.
+  window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
 }
 
 createRoot(document.getElementById('root')!).render(

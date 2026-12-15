@@ -3,7 +3,6 @@
 // background while the check screen is already open. No business rule here: the API decides everything.
 
 import type * as D from '@memento/domain';
-import exifr from 'exifr';
 import { ApiError, post } from './api.ts';
 
 export type Souvenir = D.SouvenirView;
@@ -103,6 +102,7 @@ function exifTime(v: unknown): string | null {
 
 export async function readMeta(file: File): Promise<PreparedPhoto['meta']> {
   try {
+    const { default: exifr } = await import('exifr'); // D-212: only when photos are added
     const tags = await exifr.parse(file, {
       pick: ['DateTimeOriginal', 'CreateDate', 'latitude', 'longitude'],
     });

@@ -12,6 +12,7 @@ export const useMe = () =>
       return me.authenticated ? me : null;
     },
     retry: false,
+    staleTime: 10_000, // D-212: asked once at the opening, not by every part of the screen
   });
 export const useDomains = () =>
   useQuery({ queryKey: ['domains'], queryFn: () => get<Domain[]>('/domains'), staleTime: 60_000 });

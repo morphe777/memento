@@ -6,6 +6,7 @@ import { type ReactNode, useState } from 'react';
 import { EnviePanel } from '../components/envie.tsx';
 import { LivingView } from '../components/living.tsx';
 import { Breadcrumb, usePageFab } from '../components/shell.tsx';
+import { useCaptureSouvenir } from '../components/souvenir-home.tsx';
 import { DurationOptions, TaskDrawer } from '../components/tasks.tsx';
 import {
   Duration,
@@ -26,7 +27,7 @@ import { fmtDate, parisLocal, STATUS_LABEL } from '../lib/format.ts';
 import { useAction, useDomainLookup } from '../lib/hooks.ts';
 import type { Living } from '../lib/souvenirs.ts';
 import type { ExperiencesPage as Data, Project, TaskDuration } from '../lib/types.ts';
-import { SouvenirsJournal, type SouvenirsView, useCaptureSouvenir } from './souvenirs.tsx';
+import { SouvenirsJournal, type SouvenirsView } from './souvenirs.tsx';
 
 type Item = Data['lived'][number];
 

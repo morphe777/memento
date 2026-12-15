@@ -2,6 +2,12 @@
 
 Format : une entrée par version publiée (tag `vX.Y.Z`, image `morphe777/memento:X.Y.Z`).
 
+## 1.10.1 — 2026-12
+
+- **Ouverture plus rapide** : l'app ne charge que l'écran affiché (les autres pages, la carte, la lecture des photos et le
+  Markdown viennent à la demande), ses fichiers sont compressés et gardés sur l'appareil jusqu'à la version suivante.
+- Dépendances : `cross-spawn` 7.1.2 et `minimatch` 11.0.13 (alertes de sécurité ; `cross-spawn` ne concernait que Windows).
+
 ## 1.10.0 — 2026-12
 
 - **Vault Obsidian** : un projet a un **nom court** (nom de dossier, unique par domaine) et la **page** de ses notes dans

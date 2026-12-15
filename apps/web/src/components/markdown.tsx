@@ -2,42 +2,23 @@
 // H-02: an image is shown as a link, never loaded: a description (written by the AI too) cannot make the browser
 // call another server. The CSP (img-src 'self' data:) blocks it as well.
 import { useQuery } from '@tanstack/react-query';
-import { type MouseEvent, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import ReactMarkdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
+import { type MouseEvent, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ApiError, get, post } from '../lib/api.ts';
 import { toast } from '../lib/hooks.ts';
+import { lazyPart } from '../lib/lazy.ts';
 import type { AiDescribeRequest, AiStatus } from '../lib/types.ts';
 import { StarIcon } from './ai.tsx';
 import { AiDots, Tabs } from './ui.tsx';
 
-/** `plain`: links rendered as text, for Markdown shown inside a link (cards). */
+const Rendered = lazyPart(() => import('./markdown-render.tsx').then((m) => ({ default: m.MarkdownRender })));
+
+/** `plain`: links rendered as text, for Markdown shown inside a link (cards). D-212: the raw text while it loads. */
 export function Markdown({ text, plain = false }: { text: string; plain?: boolean }) {
   return (
     <div className="md">
-      <ReactMarkdown
-        remarkPlugins={[remarkGfm]}
-        components={{
-          a: ({ node: _n, ...props }) =>
-            plain ? (
-              <span>{props.children}</span>
-            ) : (
-              <a {...props} target="_blank" rel="noreferrer noopener" />
-            ),
-          img: ({ src, alt }) => {
-            const label = `Image${alt ? ` : ${alt}` : ''}`;
-            return plain || typeof src !== 'string' ? (
-              <span>{label}</span>
-            ) : (
-              <a href={src} target="_blank" rel="noreferrer noopener">
-                {label}
-              </a>
-            );
-          },
-        }}
-      >
-        {text}
-      </ReactMarkdown>
+      <Suspense fallback={<p style={{ whiteSpace: 'pre-wrap' }}>{text}</p>}>
+        <Rendered text={text} plain={plain} />
+      </Suspense>
     </div>
   );
 }

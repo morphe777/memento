@@ -7,6 +7,7 @@ import { WeekFocusLine } from '../components/cap.tsx';
 import { CaptureSheet } from '../components/capture.tsx';
 import { EnviePanel } from '../components/envie.tsx';
 import { Breadcrumb, usePageFab } from '../components/shell.tsx';
+import { CaptureSouvenirButton, OnThisDayCard } from '../components/souvenir-home.tsx';
 import { ActualTime, openTask } from '../components/tasks.tsx';
 import {
   BonusBadge,
@@ -31,7 +32,6 @@ import { get, post, put } from '../lib/api.ts';
 import { fmtDateShort, fmtMin, fmtMonthName, shiftIsoWeek, weekNumber } from '../lib/format.ts';
 import { useAction, useDomainLookup, useIsPhone, useMe } from '../lib/hooks.ts';
 import type { Execution } from '../lib/types.ts';
-import { CaptureSouvenirButton, OnThisDayCard } from './souvenirs.tsx';
 
 type Row = Execution['tasks'][number];
 
