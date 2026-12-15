@@ -161,6 +161,7 @@ export function buildEngineInput(ctx: Ctx, isoWeek: string, budgetMin?: number):
       blocked: blocked.has(p.id),
       waitingOn: waitingOnIds(p.id, deps, statusOf).map((id) => ({ id, title: titleOf.get(id) ?? '' })),
       importance: p.importance,
+      monthBonus: p.monthBonus, // D-208
     };
   });
   const activeIds = active.map((p) => p.id);
@@ -415,6 +416,16 @@ export function addTaskToWeek(ctx: Ctx, isoWeek: string, taskId: string) {
     if (items.some((i) => i.taskId === taskId)) return;
     setWeekItems(ctx, isoWeek, [...items, { taskId, kind: 'week' }]);
   });
+}
+
+/** D-207: puts tasks in « Semaine » or « Bonus » of a week (moved there when already in its plan), in one go. */
+export function planTasks(ctx: Ctx, isoWeek: string, ids: string[], kind: Selection) {
+  const plan = getPlanRow(ctx, isoWeek);
+  const items = (plan ? planItems(ctx, plan.id) : []).map((i) => ({ taskId: i.taskId, kind: i.kind }));
+  return setWeekItems(ctx, isoWeek, [
+    ...items.filter((i) => !ids.includes(i.taskId)),
+    ...ids.map((taskId) => ({ taskId, kind })),
+  ]);
 }
 
 /**
@@ -684,7 +695,13 @@ export function getExecution(ctx: Ctx, isoWeek: string) {
   const monthRows = ctx.db
     .select()
     .from(project)
-    .where(and(eq(project.monthFlag, month), inArray(project.status, ['active', 'paused', 'done'])))
+    .where(
+      and(
+        eq(project.monthFlag, month),
+        eq(project.monthBonus, false), // D-208
+        inArray(project.status, ['active', 'paused', 'done']),
+      ),
+    )
     .all();
   const calendar = paceCalendar(ctx);
   const monthProjects = serializeProjects(ctx, monthRows).map((p) => {

@@ -107,6 +107,7 @@ export function getMonthPlanningPage(ctx: Ctx, month: string) {
     // D-192: a project of the current month, offered to the next month's plan to be extended.
     running: p.monthFlag !== month && p.status === 'active' && !p.extendNextMonth,
     motive: p.motive, // D-100
+    bonus: p.monthBonus, // D-208: shown apart, counted nowhere
   });
 
   // D-192: the projects of the month before (the current one) can go on in this month.
@@ -140,13 +141,15 @@ export function getMonthPlanningPage(ctx: Ctx, month: string) {
     );
 
   // M-03 (RB-09): experiences never count in a load.
-  const plannedMin = chosen.filter((p) => p.status !== 'done').reduce((a, p) => a + p.workLeftMin, 0);
+  // D-208: nor does a project in bonus.
+  const counted = chosen.filter((p) => !p.bonus);
+  const plannedMin = counted.filter((p) => p.status !== 'done').reduce((a, p) => a + p.workLeftMin, 0);
   const availableMin = capacityMin - spentMin;
   // F1 (D-138): planned mix of the month by primary domain, like the week's: done in the month + work left of the
   // month projects + Inbox tasks due this month (experiences included).
   const mixMap = new Map<string | null, number>(done.mix.map((m) => [m.domainId, m.minutes]));
   const addMix = (d: string | null, m: number) => mixMap.set(d, (mixMap.get(d) ?? 0) + m);
-  for (const p of chosen.filter((x) => x.status !== 'done')) addMix(p.domainId, p.remainingMin);
+  for (const p of counted.filter((x) => x.status !== 'done')) addMix(p.domainId, p.remainingMin);
   for (const t of inboxDue) addMix(t.domainId, t.durationMin ?? 0);
   const mix = [
     ...ctx.db
@@ -183,7 +186,7 @@ export function getMonthPlanningPage(ctx: Ctx, month: string) {
       const remainingMin = open.reduce((a, p) => a + p.taskStats.totalMin - p.taskStats.doneMin, 0);
       const totalMin = path.reduce((a, p) => a + p.taskStats.totalMin, 0);
       const daysLeft = daysBetween(today, o.deadline);
-      const covered = chosen.some((p) => p.objectiveId === o.id);
+      const covered = counted.some((p) => p.objectiveId === o.id);
       const capacityToDeadlineMin =
         o.deadline >= from ? capacityBetween(ctx, from, o.deadline).capacityMin : 0;
       const { focus, reason } = objectiveFocus({
@@ -208,7 +211,7 @@ export function getMonthPlanningPage(ctx: Ctx, month: string) {
         /** Share of the estimated work of the path already done (tasks without duration count 0). */
         workPct: totalMin ? Math.round(((totalMin - remainingMin) / totalMin) * 100) : 0,
         unestimated: open.reduce((a, p) => a + p.taskStats.withoutDuration, 0),
-        monthProjects: chosen.filter((p) => p.objectiveId === o.id).length,
+        monthProjects: counted.filter((p) => p.objectiveId === o.id).length,
         covered,
         readyProjects: candidates.filter((p) => p.objectiveId === o.id).length,
         focus,
@@ -238,7 +241,7 @@ export function getMonthPlanningPage(ctx: Ctx, month: string) {
       text: `Plus de travail prévu que de temps disponible : ${Math.round((neededMin - availableMin) / 60)} h de trop.`,
     });
   // D-47: too many month projects at once dilutes the effort.
-  const openChosen = chosen.filter((p) => p.status !== 'done');
+  const openChosen = counted.filter((p) => p.status !== 'done');
   if (openChosen.length > s['month.max_projects'])
     alerts.push({
       level: 'warn',

@@ -5,7 +5,7 @@
 @import "@fontsource/ibm-plex-sans/700.css";
 @import "@fontsource/ibm-plex-mono/500.css";
 
-/* Design tokens — dossier de dev §11. Light = validated mockups (NF-07); dark = proposal to validate on screen. */
+/* Design tokens Light = validated mockups (NF-07); dark = proposal to validate on screen. */
 :root {
   --bg: #f6f6f3;
   --surface: #ffffff;

@@ -12,3 +12,4 @@ export * from './recurrence.ts';
 export * from './reports.ts';
 export * from './search.ts';
 export * from './tasks.ts';
+export * from './vault.ts';

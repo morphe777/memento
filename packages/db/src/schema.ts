@@ -1,4 +1,4 @@
-// Mémento database schema (SQLite). Dossier de dev §4, adapted to SQLite (see docs/DECISIONS.md).
+// Mémento database schema (SQLite). Mémento data model.
 // Every business table carries id (UUID text), created_at, updated_at, created_by ('me' | 'ai:<token>').
 import { sql } from 'drizzle-orm';
 import {
@@ -127,6 +127,9 @@ export const project = sqliteTable(
     lastTouchedAt: text('last_touched_at').notNull().default(now),
     description: text('description').notNull().default(''),
     motive: text('motive').notNull().default(''), // D-100
+    shortName: text('short_name'), // D-204: folder name in the notes vault, unique in its primary domain
+    vaultPath: text('vault_path'), // D-205: main page of the project, from the root of the vault
+    monthBonus: integer('month_bonus', { mode: 'boolean' }).notNull().default(false), // D-208: in its month as a bonus
   },
   (t) => [
     index('project_status_idx').on(t.status),

@@ -61,16 +61,17 @@ function checkTaskFields(
  * D-151: for each task in a plan of the current week or a week ahead, the first such week (« Cette semaine »,
  * « Sem. du … » on every task list). A past week no longer counts.
  */
-function plannedWeeks(ctx: Ctx): Map<string, string> {
+function plannedWeeks(ctx: Ctx): Map<string, { week: string; bonus: boolean }> {
   const rows = ctx.db
-    .select({ taskId: weekPlanItem.taskId, week: weekPlan.isoWeek })
+    .select({ taskId: weekPlanItem.taskId, week: weekPlan.isoWeek, kind: weekPlanItem.kind })
     .from(weekPlanItem)
     .innerJoin(weekPlan, eq(weekPlan.id, weekPlanItem.weekPlanId))
     .where(gte(weekPlan.isoWeek, currentWeek(ctxNow(ctx))))
     .orderBy(asc(weekPlan.isoWeek))
     .all();
-  const out = new Map<string, string>();
-  for (const r of rows) if (!out.has(r.taskId)) out.set(r.taskId, r.week);
+  const out = new Map<string, { week: string; bonus: boolean }>();
+  for (const r of rows)
+    if (!out.has(r.taskId)) out.set(r.taskId, { week: r.week, bonus: r.kind === 'bonus' });
   return out;
 }
 
@@ -102,7 +103,7 @@ export function listTasks(
   const ageOf = taskAge(ctx);
   const week = currentWeek(ctxNow(ctx));
   // Tasks of the current week plan count as "chosen" for RB-06 display.
-  const chosen = new Set([...planned].filter(([, w]) => w === week).map(([id]) => id));
+  const chosen = new Set([...planned].filter(([, p]) => p.week === week).map(([id]) => id));
   const projectIds = [...new Set(rows.map((r) => r.projectId).filter((x): x is string => !!x))];
   const projects = projectIds.length
     ? ctx.db.select().from(project).where(inArray(project.id, projectIds)).all()
@@ -115,7 +116,9 @@ export function listTasks(
   return rows.map((t) => ({
     ...t,
     inPlan: chosen.has(t.id),
-    plannedWeek: planned.get(t.id) ?? null, // D-151
+    plannedWeek: planned.get(t.id)?.week ?? null, // D-151
+    /** D-207: in that week as a « Bonus »: not really planned, it can still go to « Semaine ». */
+    plannedBonus: planned.get(t.id)?.bonus ?? false,
     locked: t.status === 'todo' && !!t.projectId && !available.has(t.id),
     dependsOn: deps.filter((d) => d.taskId === t.id).map((d) => d.dependsOnTaskId),
     age: ageOf(t), // D-182

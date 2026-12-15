@@ -1,4 +1,4 @@
-// Vue Plan (memento-vue-plan/01, V-20 to V-31): node graph of meta-objectives, objectives by quarter and projects.
+// Vue Plan (V-20 to V-31): node graph of meta-objectives, objectives by quarter and projects.
 // The API computes everything that is a rule (GET /plan-graph, POST /plan/preview, POST /plan/apply); this page
 // keeps a local draft, lays it out (lib/plan-model.ts) and turns gestures into draft changes.
 import { useQuery, useQueryClient } from '@tanstack/react-query';

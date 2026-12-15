@@ -6,6 +6,7 @@ import { Link, useNavigate } from '@tanstack/react-router';
 import { useEffect, useRef, useState } from 'react';
 import { AiFill, type AiRequest, WithWand } from '../components/ai-fill.tsx';
 import { BreakdownButton } from '../components/breakdown.tsx';
+import { BulkBar } from '../components/bulk.tsx';
 import { MotiveField } from '../components/cap.tsx';
 import { CaptureSheet } from '../components/capture.tsx';
 import { EnviePanel } from '../components/envie.tsx';
@@ -109,7 +110,7 @@ function ProjectLine({ p, muted, accent }: { p: Project; muted?: boolean; accent
         </StatusPill>
       ) : (
         <>
-          {p.monthFlag && <StatusPill>Projet du mois</StatusPill>}
+          {p.monthFlag && <StatusPill>{p.monthBonus ? 'Bonus du mois' : 'Projet du mois'}</StatusPill>}
           <StatusPill tone={p.status === 'active' ? 'ok' : 'neutral'}>{STATUS_LABEL[p.status]}</StatusPill>
         </>
       )}
@@ -677,6 +678,8 @@ export function ProjectPage({ id, tache, vue: vueParam }: { id: string; tache?: 
     enabled: !!objectiveId && (q.data?.waitingOn.length ?? 0) > 0,
   });
   const [editing, setEditing] = useState(false);
+  // D-210: ids ticked for one action on several tasks; null = not selecting.
+  const [selected, setSelected] = useState<string[] | null>(null);
   usePageFab('Nouvelle tâche', () => {
     const el = document.getElementById('project-new-task');
     el?.scrollIntoView({ block: 'center', behavior: 'smooth' });
@@ -746,6 +749,16 @@ export function ProjectPage({ id, tache, vue: vueParam }: { id: string; tache?: 
             style={{ padding: '14px 20px', borderBottom: '1px solid var(--divider-2)' }}
           >
             <h2 className="h2">{vue ? 'Tâches' : "Tâches · dans l'ordre d'exécution"}</h2>
+            {!vue && !selected && (tasks.data ?? []).some((t) => t.status !== 'cancelled') && (
+              <button
+                type="button"
+                className="btn btn-sm btn-ghost ml-auto"
+                onClick={() => setSelected([])}
+                title="Une action sur plusieurs tâches"
+              >
+                Sélectionner
+              </button>
+            )}
             <Tabs
               value={vue ?? 'list'}
               onChange={(v) =>
@@ -763,7 +776,16 @@ export function ProjectPage({ id, tache, vue: vueParam }: { id: string; tache?: 
               ]}
             />
           </div>
-          {!vue && (
+          {!vue && selected && tasks.data && (
+            <BulkBar
+              tasks={tasks.data}
+              projectId={p.id}
+              selected={selected}
+              onSelect={setSelected}
+              onClose={() => setSelected(null)}
+            />
+          )}
+          {!vue && !selected && (
             <div
               className="text-[13px]"
               style={{
@@ -784,6 +806,17 @@ export function ProjectPage({ id, tache, vue: vueParam }: { id: string; tache?: 
               color={() => color}
               onOpen={openTask}
               sequential={p.sequenceMode === 'sequential'}
+              selection={
+                selected
+                  ? {
+                      ids: selected,
+                      toggle: (tid) =>
+                        setSelected(
+                          selected.includes(tid) ? selected.filter((x) => x !== tid) : [...selected, tid],
+                        ),
+                    }
+                  : undefined
+              }
             />
           )}
           {vue && board.data && (
@@ -1109,6 +1142,18 @@ function ProjectInfo({ p, onEdit }: { p: ProjectDetail; onEdit: () => void }) {
           ))}
         </span>,
       )}
+      {(p.shortName || p.vaultPath) &&
+        row(
+          'Vault Obsidian',
+          <span className="flex flex-col">
+            {p.shortName && <span>{p.shortName}</span>}
+            {p.vaultPath && (
+              <span className="text-[12px]" style={{ color: 'var(--text-faint)', overflowWrap: 'anywhere' }}>
+                {p.vaultPath}
+              </span>
+            )}
+          </span>,
+        )}
       {p.recurrence &&
         row(
           'Récurrence',
@@ -1121,7 +1166,7 @@ function ProjectInfo({ p, onEdit }: { p: ProjectDetail; onEdit: () => void }) {
         <span>
           {p.sequenceMode === 'sequential' ? 'Séquentiel' : 'Parallèle'}
           {p.isFree ? ' · libre dans le chemin' : ''}
-          {p.monthFlag ? ` · projet du mois (${p.monthFlag})` : ''}
+          {p.monthFlag ? ` · ${p.monthBonus ? 'bonus' : 'projet'} du mois (${p.monthFlag})` : ''}
         </span>,
         p.sequenceMode,
       )}
@@ -1134,20 +1179,24 @@ function ProjectActions({ p }: { p: ProjectDetail }) {
   const [completing, setCompleting] = useState(false);
   const [gaps, setGaps] = useState<{ code: string; label: string }[] | null>(null);
   const promote = useAction(() => post(`/projects/${p.id}/promote`), { toast: 'Idée promue : projet prêt.' });
-  const month = useAction((m: string | null) => post(`/projects/${p.id}/month`, { month: m }), {
-    toast: 'Projets du mois mis à jour.',
-  });
+  const month = useAction(
+    (v: { month: string | null; bonus?: boolean }) => post(`/projects/${p.id}/month`, v),
+    { toast: 'Projets du mois mis à jour.' },
+  );
   const status = useAction((s: string) => patch(`/projects/${p.id}`, { status: s }));
   const extend = useAction(async (on: boolean) => {
     await post(`/projects/${p.id}/extend`, { on });
     toast(on ? 'Prolongé : il continue le mois prochain.' : 'Prolongation annulée.');
   });
-  const makeMonth = () =>
-    month.mutate(me.data?.today.slice(0, 7) ?? null, {
-      onError: (e) => {
-        if (e instanceof ApiError && Array.isArray(e.details)) setGaps(e.details as never);
+  const makeMonth = (bonus: boolean) =>
+    month.mutate(
+      { month: me.data?.today.slice(0, 7) ?? null, bonus },
+      {
+        onError: (e) => {
+          if (e instanceof ApiError && Array.isArray(e.details)) setGaps(e.details as never);
+        },
       },
-    });
+    );
   return (
     <>
       {p.status === 'idea' && (
@@ -1156,13 +1205,26 @@ function ProjectActions({ p }: { p: ProjectDetail }) {
         </button>
       )}
       {p.status === 'ready' && (
-        <button type="button" className="btn btn-primary" onClick={makeMonth}>
+        <button type="button" className="btn btn-primary" onClick={() => makeMonth(false)}>
           {p.monthFlag ? `Prévu pour ${p.monthFlag} · le faire ce mois-ci` : 'Projet du mois'}
         </button>
       )}
       {p.status === 'active' && (
-        <button type="button" className="btn" onClick={() => month.mutate(null)}>
+        <button type="button" className="btn" onClick={() => month.mutate({ month: null })}>
           Retirer du mois
+        </button>
+      )}
+      {/* D-208: in the month only with spare time. */}
+      {(p.status === 'ready' || p.status === 'active') && (
+        <button
+          type="button"
+          className="btn"
+          disabled={month.isPending}
+          aria-pressed={p.monthBonus}
+          onClick={() => makeMonth(!p.monthBonus)}
+          title="Ce mois-ci, seulement s'il reste du temps : ni charge, ni retard, ni alerte"
+        >
+          {p.monthBonus ? '✓ En bonus' : 'En bonus'}
         </button>
       )}
       {/* D-192: not finished this month, it goes on next month (nothing changes this month). */}
@@ -1272,6 +1334,8 @@ export function ProjectEditPanel({
     isFree: p.isFree,
     importance: p.importance,
     recurrence: p.recurrence ?? '',
+    shortName: p.shortName ?? '',
+    vaultPath: p.vaultPath ?? '',
   });
   const [groupIds, setGroupIds] = useState(p.groupIds);
   const [primary, setPrimary] = useState(p.primaryDomainId ?? '');
@@ -1304,6 +1368,8 @@ export function ProjectEditPanel({
         isFree: f.isFree,
         importance: f.importance,
         recurrence: (f.recurrence || null) as Project['recurrence'],
+        shortName: f.shortName.trim() || null,
+        vaultPath: f.vaultPath.trim() || null,
       });
     },
     { toast: 'Projet enregistré.' },
@@ -1523,6 +1589,55 @@ export function ProjectEditPanel({
           <input type="checkbox" checked={f.isFree} onChange={(e) => set('isFree', e.target.checked)} />
           Libre dans le chemin de l'objectif (n'attend pas les projets placés avant lui)
         </label>
+      </FormSection>
+
+      <FormSection title="Vault Obsidian">
+        <div className="grid gap-3" style={two}>
+          <Field
+            label="Nom court"
+            info={
+              <>
+                <span className="tip-p">
+                  <b>Le nom du dossier</b> du projet dans le vault. Une seule fois par domaine principal,
+                  projets fermés compris.
+                </span>
+                <span className="tip-p">
+                  Interdits : <code>{': / \\ ? * " < > |'}</code>
+                </span>
+                <span className="tip-p">Un projet récurrent le transmet à l'occurrence suivante.</span>
+              </>
+            }
+          >
+            <input
+              value={f.shortName}
+              maxLength={80}
+              onChange={(e) => set('shortName', e.target.value)}
+              placeholder="ex. Serre du jardin"
+            />
+          </Field>
+          <Field
+            label="Page du projet"
+            info={
+              <>
+                <span className="tip-p">
+                  <b>Le chemin de la page principale</b>, depuis la racine du vault, en <code>.md</code>. Les
+                  agents IA s'en servent.
+                </span>
+                <span className="tip-p">
+                  Le lien qui ouvre la page est ajouté aux ressources s'il manque. Nom du vault :{' '}
+                  <u>Configuration › IA</u>.
+                </span>
+              </>
+            }
+          >
+            <input
+              value={f.vaultPath}
+              maxLength={500}
+              onChange={(e) => set('vaultPath', e.target.value)}
+              placeholder="ex. Maison/Serre/Serre.md"
+            />
+          </Field>
+        </div>
       </FormSection>
 
       <Field label="Description" hint="Markdown accepté · le contexte que l'IA lit pour ce projet">

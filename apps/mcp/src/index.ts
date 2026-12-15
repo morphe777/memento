@@ -1,4 +1,4 @@
-// Mémento MCP server (dossier de dev §9, G-07, F-24). Thin layer: every tool = one or two REST API calls.
+// Mémento MCP server (G-07, F-24). Thin layer: every tool = one or two REST API calls.
 // Auth: the caller's bearer token (Configuration › Accès) is forwarded to the API, so each agent is journaled
 // as ai:<token name> and visible in "À revoir". No business logic and no secret stored here.
 import { createServer, type IncomingMessage } from 'node:http';
@@ -109,7 +109,7 @@ const PARAMS: Record<string, string> = {
   description: "Description en Markdown, rédigée selon le modèle de l'utilisateur (get_templates).",
   doneAt:
     'Date et heure de fin AAAA-MM-JJTHH:MM (heure de Paris), jamais dans l’avenir ; tâche faite seulement (D-152).',
-  domainId: "Identifiant (uuid) d'un domaine (voir get_context).",
+  domainId: "Identifiant (uuid) d'un domaine (voir list_domains).",
   domainIds: 'Domaines à garder (uuid) ; vide ou absent = tous.',
   dueDate: "Date due AAAA-MM-JJ, ou null pour l'effacer.",
   durationMin: 'Durée estimée en minutes : 5, 15, 30, 60 ou 120.',
@@ -160,7 +160,11 @@ const PARAMS: Record<string, string> = {
   text: 'Texte en français à lire (ex. « appeler le garage demain 15 min »).',
   title: 'Titre court.',
   to: 'Dernier jour (AAAA-MM-JJ) ou dernière période incluse.',
-  url: 'Adresse du lien (https://…).',
+  url: 'Adresse du lien, avec un préfixe connu : https://, obsidian://, smb://, sftp://, mailto:…',
+  shortName:
+    'Nom court du projet, utilisable comme nom de dossier dans le vault (sans : / \\ ? * " < > |) ; unique dans son domaine principal, projets fermés compris ; null = aucun.',
+  vaultPath:
+    'Chemin de la page principale du projet depuis la racine du vault Obsidian, en .md (ex. « Projets/Maison/Serre/Serre.md ») ; crée le lien obsidian:// s’il manque ; null = aucun.',
   category: 'Catégorie du lieu (ex. restaurant, parc), telle que rendue par les souvenirs.',
   endDate: 'Dernier jour AAAA-MM-JJ (souvenir ou événement sur plusieurs jours), ou null.',
   near: 'Position « lat,lng » autour de laquelle chercher (ex. 48.85,2.35) ; la maison sinon.',
@@ -269,6 +273,21 @@ export function buildServer(call: Call, canWrite = true) {
   );
 
   tool(
+    'list_domains',
+    'Liste les domaines de vie, par priorité : id, nom exact (celui du dossier du domaine dans le vault), description, archivé ou non.',
+    {},
+    async () =>
+      (
+        (await call('GET', '/domains')) as {
+          id: string;
+          name: string;
+          description: string;
+          archived: boolean;
+        }[]
+      ).map(({ id, name, description, archived }) => ({ id, name, description, archived })),
+  );
+
+  tool(
     'list_objectives',
     'Liste les objectifs (filtres statut, trimestre ex. 2026-Q4).',
     { status: z.string().optional(), quarter: z.string().optional() },
@@ -298,13 +317,13 @@ export function buildServer(call: Call, canWrite = true) {
 
   tool(
     'list_projects',
-    'Liste les projets (statuts séparés par des virgules : idea,active,paused,done,abandoned ; groupe ; domaine ; mois AAAA-MM).',
+    'Liste les projets (statuts séparés par des virgules : idea,active,paused,done,abandoned ; groupe ; domaine ; mois AAAA-MM), avec leur nom court (shortName) et leur page dans le vault (vaultPath).',
     S.projectListQuery.shape,
     (a) => call('GET', p`/projects${qs(a)}`),
   );
   tool(
     'get_project',
-    'Détail d’un projet avec ses tâches dans l’ordre (verrous inclus : dans un projet séquentiel une tâche attend la précédente), ses prérequis (dependsOn, waitingOn, blocked : informatifs, ils ne bloquent jamais le projet) et ses ressources.',
+    'Détail d’un projet avec ses tâches dans l’ordre (verrous inclus : dans un projet séquentiel une tâche attend la précédente), ses prérequis (dependsOn, waitingOn, blocked : informatifs, ils ne bloquent jamais le projet), ses ressources, son nom court (shortName) et sa page dans le vault (vaultPath).',
     { id: S.uuid },
     async (a) => ({
       ...((await call('GET', p`/projects/${a.id}`)) as object),
@@ -338,7 +357,7 @@ export function buildServer(call: Call, canWrite = true) {
   );
   tool(
     'update_project',
-    'Modifie un projet ou une idée (titre, critère, dates, objectif, projet libre isFree, statut : ready / paused / abandoned / idea). Pour le projet du mois, utiliser set_project_month.',
+    'Modifie un projet ou une idée (titre, nom court shortName, page du vault vaultPath, critère, dates, objectif, projet libre isFree, statut : ready / paused / abandoned / idea). Pour le projet du mois, utiliser set_project_month.',
     { id: S.uuid, ...S.projectPatch.shape },
     ({ id, ...rest }) => call('PATCH', p`/projects/${id}`, rest),
   );
@@ -444,9 +463,16 @@ export function buildServer(call: Call, canWrite = true) {
   );
   tool(
     'set_project_month',
-    'Choisit un projet prêt comme projet du mois (month = AAAA-MM ; mois courant = actif) ou le retire (month = null). Exige RB-02 complet.',
-    { id: S.uuid, month: S.monthKey.nullable() },
-    (a) => call('POST', p`/projects/${a.id}/month`, { month: a.month }),
+    'Choisit un projet prêt comme projet du mois (month = AAAA-MM ; mois courant = actif) ou le retire (month = null). Exige RB-02 complet. bonus = true : seulement s’il reste du temps (D-208).',
+    {
+      id: S.uuid,
+      month: S.monthKey.nullable(),
+      bonus: z
+        .boolean()
+        .optional()
+        .describe('true = en bonus ce mois-là : ni charge, ni retard, ni alerte, tâches proposées en Bonus.'),
+    },
+    (a) => call('POST', p`/projects/${a.id}/month`, { month: a.month, bonus: a.bonus }),
   );
   tool(
     'extend_project',
@@ -736,7 +762,7 @@ export function buildServer(call: Call, canWrite = true) {
   );
   tool(
     'add_resource',
-    'Ajoute un lien de documentation (objectif, projet, tâche, groupe).',
+    'Ajoute un lien de documentation (objectif, projet, tâche, groupe) : web, page Obsidian (obsidian://open?vault=…&file=…), dossier réseau (smb://, sftp://), e-mail… Le préfixe doit être connu des systèmes et navigateurs, sinon UNKNOWN_LINK_SCHEME.',
     S.resourceCreate.shape,
     (a) => call('POST', '/resources', a),
   );

@@ -103,7 +103,7 @@ export function weekData(ctx: Ctx, isoWeek: string, withFolded = false) {
     .filter((g) => g.key !== 'envies')
     .flatMap((g) =>
       g.cards.flatMap((c) =>
-        [...c.tasks, ...(withFolded ? c.hiddenTasks : [])].map((t) => ({
+        [...c.tasks, ...(withFolded && !c.projectId ? c.hiddenTasks : [])].map((t) => ({
           ...t,
           bin: g.key,
           projectTitle: c.projectId ? c.title : null,

@@ -3,7 +3,7 @@
 import { type Ctx, ctxNow } from '../context.ts';
 import { taskBucket } from '../rules/tasks.ts';
 import { currentWeek, parisDate, weekMonday } from '../time.ts';
-import { getPlanRow, planItemsOf, setWeekItems } from './planning.ts';
+import { getPlanRow, planItemsOf, planTasks, setWeekItems } from './planning.ts';
 import { getProjectRow, serializeProjects } from './projects.ts';
 import { getTask, listTasks } from './tasks.ts';
 
@@ -37,13 +37,24 @@ export function listBoardTasks(ctx: Ctx, f: { projectId?: string } = {}) {
     });
 }
 
-/** Add a task to (or remove it from) the current week plan as a « Semaine » item; the plan rules apply. */
-export function setTaskInCurrentWeek(ctx: Ctx, taskId: string, inWeek: boolean) {
+/** Add a task to the current week plan (« Semaine », or « Bonus »: D-207) or remove it; the plan rules apply. */
+export function setTaskInCurrentWeek(
+  ctx: Ctx,
+  taskId: string,
+  inWeek: boolean,
+  kind: 'week' | 'bonus' = 'week',
+) {
   getTask(ctx, taskId); // 404 if unknown
   const week = currentWeek(ctxNow(ctx));
-  const plan = getPlanRow(ctx, week);
-  const items = (plan ? planItemsOf(ctx, plan.id) : []).map((i) => ({ taskId: i.taskId, kind: i.kind }));
-  const others = items.filter((i) => i.taskId !== taskId);
-  setWeekItems(ctx, week, inWeek ? [...others, { taskId, kind: 'week' }] : others);
+  if (inWeek) planTasks(ctx, week, [taskId], kind);
+  else {
+    const plan = getPlanRow(ctx, week);
+    const items = (plan ? planItemsOf(ctx, plan.id) : []).map((x) => ({ taskId: x.taskId, kind: x.kind }));
+    setWeekItems(
+      ctx,
+      week,
+      items.filter((x) => x.taskId !== taskId),
+    );
+  }
   return getTask(ctx, taskId);
 }

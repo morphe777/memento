@@ -1,4 +1,4 @@
-/** Business rule violation → HTTP 422 with a readable code (dossier de dev §5). */
+/** Business rule violation → HTTP 422 with a readable code. */
 export class DomainError extends Error {
   constructor(
     public readonly code: string,

@@ -56,7 +56,7 @@ export function weekFocusFacts(ctx: Ctx, isoWeek: string) {
       plannedMin: mine.reduce((a, t) => a + (t.durationMin ?? 0), 0),
       motive: p.motive,
       successCriterion: p.successCriterion,
-      monthProject: !!p.monthFlag,
+      monthProject: !!p.monthFlag && !p.monthBonus, // D-208
       objective: o ? { title: o.title, motive: o.motive } : null,
       tasks: mine.map((t) => ({ title: t.title, done: t.status === 'done' })),
     };

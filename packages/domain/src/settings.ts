@@ -1,4 +1,4 @@
-// Settings (dossier de dev §4 "Réglages") with defaults and validation (V-14).
+// Settings with defaults and validation (V-14).
 import { eq, schema } from '@memento/db';
 import { z } from 'zod';
 import { DEFAULT_AI_PROMPTS } from './ai/prompts.ts';
@@ -56,6 +56,7 @@ export const settingsSchema = z.object({
   'ai.instructions': z.string().max(4000),
   // D-196: « Ma méthode »: the user's own rules for the AI clients (Claude and other agents), appended to GET /guide.
   'method.text': z.string().max(8000),
+  'vault.name': z.string().trim().max(100), // D-205: name of the notes vault (Obsidian); empty = no link made
   'ai.prompt.system': z.string().trim().min(1).max(8000),
   'ai.prompt.week': z.string().trim().min(1).max(8000),
   'ai.prompt.fill_week': z.string().trim().min(1).max(8000),
@@ -139,6 +140,7 @@ export const DEFAULT_SETTINGS: Settings = {
   'ai.base_url': '', // empty: the provider's usual URL
   'ai.instructions': '',
   'method.text': '',
+  'vault.name': '',
   'ai.prompt.system': DEFAULT_AI_PROMPTS.system, // editable without a new image (Configuration › IA)
   'ai.prompt.week': DEFAULT_AI_PROMPTS.week,
   'ai.prompt.fill_week': DEFAULT_AI_PROMPTS.fill_week, // D-155: « Compléter le budget »

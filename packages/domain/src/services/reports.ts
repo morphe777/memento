@@ -1,5 +1,5 @@
 import { and, asc, desc, eq, gte, inArray, lt, or, schema } from '@memento/db';
-// Frozen reports (WF-08, dossier de dev §7). The payload holds every displayed value; it is never recomputed.
+// Frozen reports (WF-08). The payload holds every displayed value; it is never recomputed.
 import { audit, type Ctx, ctxNow, ctxNowIso, newId, tx } from '../context.ts';
 import { assertFound, DomainError } from '../errors.ts';
 import { type EngineProject, type EngineTask, projectProgress } from '../rules/engine.ts';
@@ -257,6 +257,7 @@ export function buildWeekPayload(ctx: Ctx, isoWeek: string) {
             eq(project.monthFlag, monthOfWeek(isoWeek)),
             eq(project.previousMonthFlag, monthOfWeek(isoWeek)),
           ),
+          eq(project.monthBonus, false), // D-208
           inArray(project.status, ['ready', 'active', 'paused', 'done']),
         ),
       )

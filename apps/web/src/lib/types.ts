@@ -1,7 +1,7 @@
 // API payload types derived from the domain services (type-only import: nothing from the domain is bundled).
 import type * as D from '@memento/domain';
 
-export type Domain = ReturnType<typeof D.listDomains>[number];
+export type Domain = ReturnType<typeof D.listDomainsWithCounts>[number];
 export type Group = ReturnType<typeof D.listGroups>[number];
 export type Project = ReturnType<typeof D.getProject>;
 export type ProjectDetail = Project & {

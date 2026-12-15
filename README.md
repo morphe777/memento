@@ -1,7 +1,7 @@
 # Mémento
 
 Outil personnel de pilotage : objectifs, projets, charge mentale, et depuis la 1.3 les **expériences** vécues
-(souvenirs avec photos, lieux et personnes) ou à vivre (envies). Voir `CLAUDE.md` et `docs/`.
+(souvenirs avec photos, lieux et personnes) ou à vivre (envies).
 
 ## Architecture
 
@@ -26,7 +26,7 @@ Node.js 24 LTS et pnpm 12 (`corepack enable` ou `npm install -g pnpm@12`).
 cp .env.example .env          # puis adapter (jamais versionné)
 pnpm install
 pnpm db:migrate && pnpm db:seed   # base vide : 8 domaines, groupes, réglages
-pnpm user:set-password owner      # crée le compte web (pas de mot de passe par défaut)
+pnpm user:set-password <identifiant> # crée le compte web (pas de mot de passe par défaut)
 pnpm build                        # build du front
 pnpm start                        # API + front sur http://<hôte>:4500
 pnpm worker                       # jobs planifiés (autre terminal)
@@ -37,11 +37,11 @@ Développement avec rechargement : `pnpm dev` (API en watch + Vite sur 4501, qui
 
 ### Données de démo
 
-`pnpm db:demo` charge un jeu de données inspiré des maquettes : historique de 2 semaines, plan validé, rapports hebdo. La commande refuse de tourner si la base contient déjà des projets. Pour repartir de zéro : arrêter les services, `rm data/memento.db*`, puis `pnpm db:seed`.
+`pnpm db:demo` charge un jeu de données fictif : historique de 2 semaines, plan validé, rapports hebdo. La commande refuse de tourner si la base contient déjà des projets. Pour repartir de zéro : arrêter les services, `rm data/memento.db*`, puis `pnpm db:seed`.
 
 ## Accès IA (API et MCP)
 
-Guides : [`docs/api/guide.md`](docs/api/guide.md) (pour toi : brancher une IA ou un robot) et [`docs/api/guide-ia.md`](docs/api/guide-ia.md) (pour l'IA : règles, formats, recettes ; aussi servi par `GET /api/v1/guide` et l'outil MCP `get_guide`).
+Contrat lu par l'IA : [`docs/api/guide-ia.md`](docs/api/guide-ia.md) (règles, formats, recettes ; aussi servi par `GET /api/v1/guide` et l'outil MCP `get_guide`).
 
 1. Créer un jeton : Configuration › Accès, ou `pnpm token:create claude read_write`. Le secret n'est affiché qu'une fois et seul son hash est stocké.
 2. API : `Authorization: Bearer mem_…`
@@ -66,7 +66,7 @@ pnpm test:dates   # la suite à d'autres dates (01/01/2027, 30/11/2026 23:30 UTC
 ```
 
 La CI GitHub (`.github/workflows/ci.yml`) bloque sur un échec de lint, de typage, de test ou de `pnpm audit` (niveau
-high), et vérifie que l'image ne contient ni maquettes, ni dossier de conception, ni données, ni outils de test. Le
+high), et vérifie que l'image ne contient ni données, ni outils de test. Le
 scan de l'image (Trivy) avertit sans bloquer (D-136).
 
 ## Déploiement Docker (production)
@@ -164,8 +164,8 @@ Raccourcis iOS (app Raccourcis) :
   3. « Afficher une notification » « Ajouté à l'Inbox ».
   La tâche est alors journalisée « ai:iphone » et apparaît dans « À revoir ».
 
-**Souvenirs** (1.3) : « + Souvenir » dans Expériences, ou depuis Photos › Partager avec le Raccourci décrit dans
-[`docs/raccourci-iphone.md`](docs/raccourci-iphone.md) (jeton **capture**). Date tirée des photos ; les lieux
+**Souvenirs** (1.3) : « + Souvenir » dans Expériences, ou depuis Photos › Partager avec un Raccourci iOS qui
+envoie les photos à `POST /api/v1/captures` (jeton **capture**). Date tirée des photos ; les lieux
 proches sont proposés (OpenStreetMap, relayé par le serveur, désactivable) ; une photo prise à moins de 100 m du
 **domicile** (Configuration › Souvenirs › Lieux : nom et adresse) est « à la maison ». Un lien ou un lieu partagé
 devient une **envie** (Expériences › À vivre).

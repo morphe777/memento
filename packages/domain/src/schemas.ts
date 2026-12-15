@@ -102,6 +102,10 @@ const projectFields = {
   /** D-62: renewed (copy with its tasks) for the next period when completed. */
   recurrence: z.enum(['monthly', 'quarterly', 'yearly']).nullable().optional(),
   motive,
+  /** D-204: folder name in the notes vault, unique in the primary domain. */
+  shortName: z.string().max(80).nullable().optional(),
+  /** D-205: main page of the project in the notes vault, from its root (« Dossier/Page.md »). */
+  vaultPath: z.string().max(500).nullable().optional(),
 };
 export const quarterKey = z.string().regex(/^\d{4}-Q[1-4]$/);
 export const objectiveQuarterBody = z.object({ quarter: quarterKey });
@@ -113,7 +117,11 @@ export const objectivePlaceBody = z.object({
 });
 export const monthKey = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
 /** D-42: choose (month) or drop (null) a project for a month: Planifier › Mois. */
-export const projectMonthBody = z.object({ month: monthKey.nullable() });
+export const projectMonthBody = z.object({
+  month: monthKey.nullable(),
+  /** D-208: in the month as a bonus (only with spare time): no load, no delay, no alert. */
+  bonus: z.boolean().optional(),
+});
 /** D-192: extend a project of the current month to the next one (on), or not any more (off). */
 export const projectExtendBody = z.object({ on: z.boolean() });
 export const duration = z.union([z.literal(5), z.literal(15), z.literal(30), z.literal(60), z.literal(120)]);
@@ -254,7 +262,20 @@ export const taskListQuery = z.object({
   offset: z.coerce.number().int().min(0).optional(),
 });
 export const boardQuery = z.object({ projectId: uuid.optional() });
-export const weekToggleBody = z.object({ inWeek: z.boolean() });
+export const planKind = z.enum(['week', 'bonus']);
+export const weekToggleBody = z.object({ inWeek: z.boolean(), kind: planKind.optional() });
+/** D-210: one action on several tasks, all or nothing. */
+export const taskBulkBody = z.object({
+  ids: z.array(uuid).min(1).max(200),
+  action: z.discriminatedUnion('type', [
+    z.object({ type: z.literal('complete') }),
+    z.object({ type: z.literal('plan'), kind: planKind }),
+    z.object({ type: z.literal('dueDate'), dueDate: date.nullable() }),
+    z.object({ type: z.literal('duration'), durationMin: duration }),
+    z.object({ type: z.literal('move'), projectId: uuid }),
+    z.object({ type: z.literal('delete') }),
+  ]),
+});
 export const dependencyBody = z.object({ dependsOnId: uuid });
 
 export const resourceCreate = z.object({
@@ -316,5 +337,6 @@ export type ProjectCreate = z.infer<typeof projectCreate>;
 export type ProjectPatch = z.infer<typeof projectPatch>;
 export type TaskCreate = z.infer<typeof taskCreate>;
 export type TaskPatch = z.infer<typeof taskPatch>;
+export type TaskBulkBody = z.infer<typeof taskBulkBody>;
 export type ResourceCreate = z.infer<typeof resourceCreate>;
 export * from './schemas-souvenirs.ts';

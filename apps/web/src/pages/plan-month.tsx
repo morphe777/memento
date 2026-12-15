@@ -84,14 +84,14 @@ function MonthPlan({ page, tabs }: { page: MonthPlanningPage; tabs: React.ReactN
   const mixRows = useDomainRows(page.mix);
   const [gaps, setGaps] = useState<{ title: string; items: { code: string; label: string }[] } | null>(null);
   // D-192: a project of the current month is extended to this one, not moved here.
-  const choose = useAction((v: { row: Row; month: string | null }) =>
+  const choose = useAction((v: { row: Row; month: string | null; bonus?: boolean }) =>
     v.row.running || v.row.extended
       ? post(`/projects/${v.row.id}/extend`, { on: !!v.month })
-      : post(`/projects/${v.row.id}/month`, { month: v.month }),
+      : post(`/projects/${v.row.id}/month`, { month: v.month, bonus: v.bonus }),
   );
-  const toggle = (row: Row, on: boolean) =>
+  const toggle = (row: Row, on: boolean, bonus = false) =>
     choose.mutate(
-      { row, month: on ? page.month : null },
+      { row, month: on ? page.month : null, bonus },
       {
         onError: (e) => {
           if (e instanceof ApiError && Array.isArray(e.details))
@@ -161,15 +161,29 @@ function MonthPlan({ page, tabs }: { page: MonthPlanningPage; tabs: React.ReactN
           <FoldButton open={chosenOpen} onClick={toggleChosen} what="les projets du mois" />
           <h2 className="h2-bin">Projets du mois</h2>
           <span className="text-[13px]" style={{ color: 'var(--text-muted)' }}>
-            {page.chosen.length} · {fmtMin(page.budget.plannedMin)} de travail restant
+            {page.chosen.filter((r) => !r.bonus).length} · {fmtMin(page.budget.plannedMin)} de travail restant
+            {page.chosen.some((r) => r.bonus) && ` · ${page.chosen.filter((r) => r.bonus).length} en bonus`}
           </span>
+          <InfoTip>
+            <span className="tip-p">
+              <b>Bonus</b> : un projet du mois à avancer seulement s'il reste du temps.
+            </span>
+            <span className="tip-li">
+              il ne compte ni dans la charge, ni dans les retards, ni dans les alertes ;
+            </span>
+            <span className="tip-li">
+              ses tâches sont proposées en Bonus dans <u>Planifier › Semaine</u>.
+            </span>
+          </InfoTip>
         </div>
         {chosenOpen && (
           <div className="card overflow-hidden">
             {page.chosen.length === 0 && <Empty>Aucun projet choisi pour ce mois.</Empty>}
-            {page.chosen.map((r) => (
-              <ProjectRow key={r.id} r={r} chosen disabled={page.isPast} onToggle={toggle} />
-            ))}
+            {[...page.chosen]
+              .sort((a, b) => Number(a.bonus) - Number(b.bonus))
+              .map((r) => (
+                <ProjectRow key={r.id} r={r} chosen disabled={page.isPast} onToggle={toggle} />
+              ))}
           </div>
         )}
       </section>
@@ -429,12 +443,13 @@ function QuarterObjectives({ page }: { page: MonthPlanningPage }) {
 }
 
 type Sort = 'domain' | 'deadline';
+type Toggle = (r: Row, on: boolean, bonus?: boolean) => void;
 
 /**
  * D-103: the ready projects in two boxes — those of the quarter (in a quarter objective, or due within the
  * quarter) and the others — sorted by domain or by deadline, like Ma semaine.
  */
-function Backlog({ page, onToggle }: { page: MonthPlanningPage; onToggle: (r: Row, on: boolean) => void }) {
+function Backlog({ page, onToggle }: { page: MonthPlanningPage; onToggle: Toggle }) {
   const dl = useDomainLookup();
   const [sort, setSort] = useState<Sort>(() => {
     try {
@@ -548,17 +563,19 @@ function ProjectRow({
   r: Row;
   chosen: boolean;
   disabled: boolean;
-  onToggle: (r: Row, on: boolean) => void;
+  onToggle: Toggle;
 }) {
   const dl = useDomainLookup();
   const incomplete = r.gaps.length > 0;
   const done = r.status === 'done';
+  // An extended project shows « ✓ Prolongé », in bonus or not.
+  const main = chosen && (!r.bonus || r.extended);
   return (
     <div
       className="row-line flex flex-wrap items-center gap-3"
       style={{
         padding: '12px 16px',
-        background: chosen ? 'var(--row-week)' : 'var(--surface)',
+        background: r.bonus ? 'var(--row-bonus)' : chosen ? 'var(--row-week)' : 'var(--surface)',
         opacity: done ? 0.6 : 1,
       }}
     >
@@ -598,18 +615,36 @@ function ProjectRow({
           type="button"
           className={chosen ? 'btn btn-sm' : 'btn btn-sm'}
           disabled={disabled || (!chosen && incomplete)}
-          aria-pressed={chosen}
-          onClick={() => onToggle(r, !chosen)}
+          aria-pressed={main}
+          onClick={() => onToggle(r, !main)}
           style={{
             minWidth: 110,
             fontWeight: 600,
-            background: chosen ? 'var(--primary)' : undefined,
-            color: chosen ? 'var(--primary-text)' : undefined,
-            borderColor: chosen ? 'var(--primary)' : undefined,
+            background: main ? 'var(--primary)' : undefined,
+            color: main ? 'var(--primary-text)' : undefined,
+            borderColor: main ? 'var(--primary)' : undefined,
           }}
           title={!chosen && incomplete ? 'Complète le projet d’abord' : undefined}
         >
-          {r.extended ? '✓ Prolongé' : r.running ? '+ Prolonger' : chosen ? '✓ Ce mois' : '+ Ce mois'}
+          {r.extended ? '✓ Prolongé' : r.running ? '+ Prolonger' : main ? '✓ Ce mois' : '+ Ce mois'}
+        </button>
+      )}
+      {/* D-208: only with spare time. A project extended or running keeps the choice of its own month. */}
+      {!done && !r.extended && !r.running && (
+        <button
+          type="button"
+          className="btn btn-sm flex-none"
+          disabled={disabled || (!chosen && incomplete)}
+          aria-pressed={r.bonus}
+          onClick={() => onToggle(r, !r.bonus, true)}
+          style={{
+            background: r.bonus ? 'var(--bin)' : 'var(--surface)',
+            color: 'var(--text-2)',
+            borderColor: r.bonus ? 'var(--text-ghost)' : 'var(--border)',
+          }}
+          title={!chosen && incomplete ? 'Complète le projet d’abord' : undefined}
+        >
+          {r.bonus ? '✓ Bonus' : 'Bonus'}
         </button>
       )}
     </div>

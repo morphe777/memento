@@ -1,4 +1,4 @@
-// Mémento REST API (dossier de dev §8). The only entry point to business logic (F-26): routes are thin
+// Mémento REST API. The only entry point to business logic (F-26): routes are thin
 // adapters around @memento/domain services.
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
@@ -454,7 +454,7 @@ export async function buildApp(opts: AppOptions) {
       });
 
       // ---------- Domains ----------
-      r.get('/domains', { schema: tag('Domaines') }, async (req) => D.listDomains(ctx(req)));
+      r.get('/domains', { schema: tag('Domaines') }, async (req) => D.listDomainsWithCounts(ctx(req)));
       r.post('/domains', { schema: { ...tag('Domaines'), body: D.domainCreate } }, async (req) =>
         D.createDomain(ctx(req), req.body),
       );
@@ -597,7 +597,7 @@ export async function buildApp(opts: AppOptions) {
       r.post(
         '/projects/:id/month',
         { schema: { ...tag('Projets'), params: D.idParam, body: D.projectMonthBody } },
-        async (req) => D.setProjectMonth(ctx(req), req.params.id, req.body.month),
+        async (req) => D.setProjectMonth(ctx(req), req.params.id, req.body.month, req.body.bonus),
       );
       r.post(
         '/projects/:id/extend',
@@ -668,7 +668,7 @@ export async function buildApp(opts: AppOptions) {
       r.put(
         '/tasks/:id/current-week',
         { schema: { ...tag('Tâches'), params: D.idParam, body: D.weekToggleBody } },
-        async (req) => D.setTaskInCurrentWeek(ctx(req), req.params.id, req.body.inWeek),
+        async (req) => D.setTaskInCurrentWeek(ctx(req), req.params.id, req.body.inWeek, req.body.kind),
       );
       r.get('/tasks/:id', { schema: { ...tag('Tâches'), params: D.idParam } }, async (req) => {
         const c = ctx(req);
@@ -676,6 +676,10 @@ export async function buildApp(opts: AppOptions) {
       });
       r.post('/tasks', { schema: { ...tag('Tâches'), body: D.taskCreate } }, async (req) =>
         D.createTask(ctx(req), req.body),
+      );
+      // D-210: one action on several tasks (interface only).
+      r.post('/tasks/bulk', { schema: { ...tag('Tâches'), body: D.taskBulkBody } }, async (req) =>
+        D.bulkTasks(ctx(req), req.body),
       );
       // D-115: plain French → title, deadline, recurrence, duration, domain (writes nothing).
       r.post('/tasks/parse', { schema: { ...tag('Tâches'), body: D.taskParseBody } }, async (req) =>
@@ -732,6 +736,7 @@ export async function buildApp(opts: AppOptions) {
         r.delete(path, { schema: { ...tag(tagName), params: D.idParam } }, async (req) =>
           fn(ctx(req), req.params.id),
         );
+      del('/domains/:id', 'Domaines', D.deleteDomain); // D-209: interface only
       del('/tasks/:id', 'Tâches', D.deleteTask);
       del('/projects/:id', 'Projets', D.deleteProject);
       del('/objectives/:id', 'Objectifs', D.deleteObjective);
@@ -805,7 +810,7 @@ export async function buildApp(opts: AppOptions) {
         { schema: { ...tag('Planification'), params: z.object({ quarter: D.quarterKey }) } },
         async (req) => D.getQuarterPlanningPage(ctx(req), req.params.quarter),
       );
-      // ---------- Vue Plan (memento-vue-plan/03) ----------
+      // ---------- Vue Plan ----------
       r.get(
         '/plan-graph',
         { schema: { ...tag('Planification'), querystring: D.planGraphQuery } },

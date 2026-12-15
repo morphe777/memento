@@ -1,5 +1,5 @@
-// Initial data: 8 life domains in priority order (Specs §3.10, décision (7)) with §11 colors,
-// and the proposed groups of Specs §3.10.
+// Initial data: 8 life domains in priority order with their colors,
+// and the proposed groups.
 
 export interface SeedDomain {
   name: string;

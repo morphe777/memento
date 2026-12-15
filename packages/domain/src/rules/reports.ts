@@ -1,4 +1,4 @@
-// Weekly report indicators (dossier de dev §7, Specs §5b). Pure functions over a data snapshot.
+// Weekly report indicators. Pure functions over a data snapshot.
 import {
   fmtMin,
   lastWeekOfMonth,

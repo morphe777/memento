@@ -1,4 +1,4 @@
-// Vue Plan rules on project dependencies (memento-vue-plan/02): pure functions shared by the API and the web
+// Vue Plan rules on project dependencies: pure functions shared by the API and the web
 // (the web lays out its local draft with the same code the API uses to compute paths).
 import { monthOf, quarterStart, shiftMonth } from '../time.ts';
 

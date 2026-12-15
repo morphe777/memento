@@ -52,7 +52,7 @@ const DELETE: Record<string, (ctx: Ctx, id: string) => unknown> = {
   resource: deleteResource,
 };
 /** Project fields set by their own function (never by the generic update). */
-const PROJECT_SPECIAL = ['status', 'monthFlag', 'dependsOn', 'groupIds', 'extendNextMonth'];
+const PROJECT_SPECIAL = ['status', 'monthFlag', 'dependsOn', 'groupIds', 'extendNextMonth', 'monthBonus'];
 
 const before = (diff: Diff) => Object.fromEntries(Object.entries(diff).map(([k, v]) => [k, v[0]]));
 
@@ -74,7 +74,9 @@ function inverse(line: Line): ((ctx: Ctx) => void) | null {
     if (!special.length && !Object.keys(patch).length) return null;
     return (ctx) => {
       // A status change leaves the month (updateProject): the month it had is read first.
-      const month = ('monthFlag' in old ? old.monthFlag : getProject(ctx, id).monthFlag) as string | null;
+      const now = getProject(ctx, id);
+      const month = ('monthFlag' in old ? old.monthFlag : now.monthFlag) as string | null;
+      const bonus = !!('monthBonus' in old ? old.monthBonus : now.monthBonus); // D-208
       if ('status' in old) {
         // « actif » = « prêt » + the current month: the month below makes it active again.
         const to = old.status === 'active' ? 'ready' : String(old.status);
@@ -82,8 +84,12 @@ function inverse(line: Line): ((ctx: Ctx) => void) | null {
       }
       if (Object.keys(patch).length) updateProject(ctx, id, patch);
       if ('groupIds' in old) setProjectGroups(ctx, id, old.groupIds as string[]);
-      if (('monthFlag' in old || old.status === 'active') && getProject(ctx, id).monthFlag !== month)
-        setProjectMonth(ctx, id, month);
+      const then = getProject(ctx, id);
+      if (
+        ('monthFlag' in old || 'monthBonus' in old || old.status === 'active') &&
+        (then.monthFlag !== month || then.monthBonus !== bonus)
+      )
+        setProjectMonth(ctx, id, month, bonus);
       if ('dependsOn' in old) setProjectDependencies(ctx, id, old.dependsOn as string[]);
       if ('extendNextMonth' in old) extendProject(ctx, id, !!old.extendNextMonth);
     };

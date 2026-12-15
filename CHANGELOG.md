@@ -1,7 +1,22 @@
 # Changelog
 
-Format : une entrée par version publiée (tag `vX.Y.Z`, image `morphe777/memento:X.Y.Z`). Les décisions détaillées
-sont dans [`docs/DECISIONS.md`](docs/DECISIONS.md).
+Format : une entrée par version publiée (tag `vX.Y.Z`, image `morphe777/memento:X.Y.Z`).
+
+## 1.10.0 — 2026-12
+
+- **Vault Obsidian** : un projet a un **nom court** (nom de dossier, unique par domaine) et la **page** de ses notes dans
+  le vault ; le lien qui ouvre la page est créé tout seul. Nom du vault dans Configuration › IA. Un projet récurrent les
+  transmet à l'occurrence suivante. API et MCP : `shortName`, `vaultPath`, outil `list_domains`.
+- **Liens** : tout préfixe connu est accepté et cliquable (`https`, `obsidian`, `smb`, `sftp`, `mailto`…) ; un simple chemin
+  ou un préfixe inconnu est refusé.
+- **Bonus** : une tâche en Bonus se planifie d'un clic (« + Semaine ») depuis sa fiche, le clic droit et Ma semaine ; les
+  tâches repliées d'un projet se choisissent dans Planifier › Semaine.
+- **Projet en bonus** pour le mois : sans charge, retard ni alerte ; ses tâches sont proposées en Bonus.
+- **Configuration › Organisation** : « n projets » ouvre la liste des projets d'un domaine ou d'un groupe, fermés compris ;
+  un domaine sans projet peut être supprimé.
+- **Sélectionner** : une action sur plusieurs tâches d'un projet (terminer, semaine, bonus, deadline, durée, déplacer,
+  supprimer).
+- Migration : `project.short_name`, `project.vault_path`, `project.month_bonus`.
 
 ## 1.9.0 — 2026-12
 
@@ -88,7 +103,7 @@ sont dans [`docs/DECISIONS.md`](docs/DECISIONS.md).
 - **Partage de plusieurs photos depuis l'iPhone** : seule la première arrivait. Le Raccourci les envoie une par
   une avec un même numéro (`captureId`) et Mémento les range dans le même souvenir ; dates et titre automatique
   suivent toutes les photos (D-179). Guide du Raccourci réécrit pas à pas
-  ([docs/raccourci-iphone.md](docs/raccourci-iphone.md), D-177, D-179).
+  (D-177, D-179).
 
 ## 1.4.1 — 2026-11
 
@@ -125,7 +140,7 @@ seul menu « Expériences ».
   contenu, pour trouver d'où vient la lenteur (D-156).
 - **Souvenirs** : chaque expérience vécue a son souvenir (photos, lieu, personnes, une phrase, une note), y compris
   les anciennes (D-157). **« + Souvenir »** sur le téléphone ou **partage** depuis Photos par le Raccourci iPhone
-  ([guide](docs/raccourci-iphone.md)) : date, lieu et titre pré-remplis, écran de vérification, photos envoyées en
+  : date, lieu et titre pré-remplis, écran de vérification, photos envoyées en
   arrière-plan ; « Rattacher » à une expérience prévue, fusion avec un souvenir du même jour (D-158 à D-160).
 - **Lieux par leur nom** (OpenStreetMap, désactivable), mémorisés une fois ; **proches** en Configuration ; domaine
   déduit des personnes (D-161 à D-163).
@@ -251,4 +266,4 @@ Première version publiée. Correctifs issus de l'audit de sortie v1.0.
 
 ## 0.x — 10/2026 à 11/2026
 
-Versions de développement, non publiées comme telles : voir l'historique Git et `docs/DECISIONS.md` (D-01 à D-121).
+Versions de développement, non publiées comme telles : voir l'historique Git.

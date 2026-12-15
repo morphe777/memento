@@ -1,4 +1,4 @@
-// Demo data inspired by the mockups (maquettes/README.md: "jeu de données de démo possible").
+// Demo data inspired by the mockups.
 // Goes through the domain services, so every business rule and the audit log apply.
 // Usage: pnpm db:demo   (refuses to run on a database that already has projects)
 import { openDb, runMigrations, schema } from '@memento/db';

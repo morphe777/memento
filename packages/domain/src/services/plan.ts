@@ -1,4 +1,4 @@
-// Vue Plan (memento-vue-plan): the whole quarter-and-beyond plan in one call (API-07, API-10), its capacity
+// Vue Plan: the whole quarter-and-beyond plan in one call (API-07, API-10), its capacity
 // (CH-20 to CH-23) and alerts (§5), and the atomic application or simulation of a draft (API-08, API-09).
 import { and, eq, inArray, isNull, schema, sql } from '@memento/db';
 import { z } from 'zod';

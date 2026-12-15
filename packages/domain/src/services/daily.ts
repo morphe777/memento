@@ -150,7 +150,7 @@ export function getDailyFacts(ctx: Ctx, date?: string): RecapFacts {
         isExperience: t.isExperience,
         domainName: domainId ? (domains.get(domainId) ?? 'Inbox') : 'Inbox',
         projectTitle: p?.title ?? null,
-        isMonthProject: p?.monthFlag === monthOf(day),
+        isMonthProject: p?.monthFlag === monthOf(day) && !p.monthBonus, // D-208
         objectiveTitle: o?.title ?? null,
         objectiveCriticality: o?.criticality ?? null,
         deadline: t.dueDate,

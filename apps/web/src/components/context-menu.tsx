@@ -239,7 +239,7 @@ function TaskItems({ t, onClose }: { t: Task; onClose: () => void }) {
   const me = useMe();
   const run = useAction(async (fn: () => Promise<unknown>) => fn(), { onSuccess: onClose });
   const done = t.status === 'done';
-  const inWeek = !!me.data && t.plannedWeek === me.data.currentWeek;
+  const inWeek = !!me.data && t.plannedWeek === me.data.currentWeek && !t.plannedBonus; // D-207
   if (t.status === 'cancelled') return <span className="ctx-item">Tâche annulée</span>;
   return (
     <>
@@ -313,6 +313,23 @@ function ProjectItems({ p, onClose }: { p: Project; onClose: () => void }) {
               const r = await post(`/projects/${p.id}/complete`, {});
               toast('Projet terminé.');
               return r;
+            })
+          }
+        />
+      )}
+      {/* D-208 */}
+      {(p.status === 'ready' || p.status === 'active') && me.data && (
+        <Item
+          label={p.monthBonus ? '✓ En bonus ce mois-ci' : 'En bonus ce mois-ci'}
+          disabled={run.isPending}
+          onClick={() =>
+            run.mutate(async () => {
+              // A click on « ✓ » makes it a plain month project again.
+              await post(`/projects/${p.id}/month`, {
+                month: me.data!.today.slice(0, 7),
+                bonus: !p.monthBonus,
+              });
+              toast(p.monthBonus ? 'Projet du mois.' : 'En bonus ce mois-ci.');
             })
           }
         />

@@ -4,9 +4,10 @@ import { openDb, runMigrations } from '@memento/db';
 import { describe, expect, it } from 'vitest';
 import { tokenAccess } from '../../api/src/access.ts';
 import { buildApp } from '../../api/src/app.ts';
-import { buildServer, isReadTool } from '../src/index.ts';
 
+// Set before the import, which would otherwise open the real port.
 process.env.MEMENTO_MCP_NO_LISTEN = '1';
+const { buildServer, isReadTool } = await import('../src/index.ts');
 const ID = '00000000-0000-4000-8000-000000000000';
 const SAMPLES: Record<string, unknown> = {
   isoWeek: '2026-W45',
@@ -71,6 +72,7 @@ describe('H-14 every MCP tool reaches an open route', async () => {
   const calls: { method: string; path: string }[] = [];
   const fake = async (method: string, path: string) => {
     calls.push({ method, path });
+    if (path === '/domains') return [];
     return { id: ID, currentWeek: '2026-W45', today: '2026-11-10', items: [], canWrite: true };
   };
   const server = buildServer(fake) as unknown as {

@@ -68,7 +68,24 @@ terminés : **informatifs uniquement**. Modifier : `PUT /projects/{id}/dependenc
 `POST …/dependencies { dependsOnId }`, `DELETE …/dependencies/{dependsOnId}`.
 
 **Classer un projet dans le bon domaine** : lis d'abord `GET /domains` ; chaque domaine a une `description` qui dit
-ce qui y entre et ce qui n'y entre pas. Choisis ensuite les groupes (`GET /groups`) de ce domaine.
+ce qui y entre et ce qui n'y entre pas. Choisis ensuite les groupes (`GET /groups`) de ce domaine. Outil MCP
+`list_domains` : `id`, `name` (nom exact), `description`, `archived`.
+
+### Projet et vault Obsidian
+
+- `shortName` (D-204) : nom court du projet, utilisable comme **nom de dossier** : sans `: / \ ? * " < > |` ni point au
+  début (`INVALID_SHORT_NAME`), 80 caractères au plus. Unique dans le domaine principal, quels que soient la casse et le
+  statut, projets fermés compris (`SHORT_NAME_TAKEN`). `null` = aucun.
+- `vaultPath` (D-205) : chemin de la page principale **depuis la racine du vault**, avec `/`, fini par `.md`
+  (`INVALID_VAULT_PATH`), ex. `Projets/Maison/Serre/Serre.md`. C'est lui que lisent les automatisations. `null` = aucun.
+- Quand `vaultPath` est renseigné et que le projet n'a aucune ressource `obsidian://`, Mémento crée le lien qui ouvre la
+  page (si le nom du vault est réglé dans Configuration › IA) : ne le crée pas toi-même. Ce lien suit `vaultPath` ; un
+  lien ajouté à la main n'est jamais touché.
+- Ces deux champs s'écrivent à la création et en modification d'un projet, et se lisent dans `get_project` et
+  `list_projects`. Un projet récurrent les transmet à l'occurrence suivante ; une copie ne les reprend pas.
+- Ressources (`POST /resources`, outil `add_resource`, D-206) : l'adresse commence par un préfixe que les systèmes ou les
+  navigateurs savent ouvrir (`https://`, `obsidian://`, `smb://`, `sftp://`, `mailto:`…), sinon `UNKNOWN_LINK_SCHEME`. Un
+  simple chemin ou `file://` est refusé. `openable` = le lien est cliquable.
 
 ### Cycle de vie d'un projet
 
@@ -94,6 +111,10 @@ ce qui y entre et ce qui n'y entre pas. Choisis ensuite les groupes (`GET /group
   changement de mois il reste `active` dans le nouveau mois. `{ on: false }` annule. Le terminer, le mettre en pause
   ou changer son mois annule la prolongation. `GET /month-plans/{mois suivant}` le compte parmi `chosen`
   (`extended: true`) et propose les autres projets en cours dans `candidates` (`running: true`).
+- **Bonus du mois** (D-208) : `POST /projects/{id}/month { month, bonus: true }` → `monthBonus: true` : un projet du mois à
+  avancer seulement s'il reste du temps. Il ne compte ni dans la charge, ni dans les retards, ni dans les alertes ; ses
+  tâches forment le groupe `bonus` de la semaine et sont proposées en premier en « Bonus ». Le même appel sans `bonus` en
+  refait un projet du mois ordinaire. `GET /month-plans/{mois}` : `chosen[].bonus`.
 - `importance` : `low` / `normal` / `high` (×0,5 / ×1 / ×1,5 sur la valeur du score). Normale par défaut.
 - `recurrence` (projet) : `monthly` / `quarterly` / `yearly`. Une fois terminé, le projet est recréé avec ses
   tâches pour la période suivante (`nextOccurrenceId` dans la réponse de `/complete`). Objectif : `quarterly` /
@@ -104,7 +125,8 @@ ce qui y entre et ce qui n'y entre pas. Choisis ensuite les groupes (`GET /group
 
 - `GET /tasks?projectId=<id|inbox>` : `locked` = attend une tâche précédente ou un prérequis ; `inPlan` = dans le
   plan de la semaine en cours ; `plannedWeek` = première semaine, en cours ou à venir, dont le plan contient la tâche
-  (`null` sinon, D-151).
+  (`null` sinon, D-151) ; `plannedBonus` = elle n'y est qu'en « Bonus » (D-207). `PUT /tasks/{id}/current-week { inWeek:
+  true, kind? }` la met dans « Semaine » (ou `kind: "bonus"`), même si elle était déjà dans l'autre liste.
 - Dupliquer : `POST /tasks/{id}/duplicate` (D-174) : copie à faire sous l'originale, sans deadline, récurrence ni
   semaine.
 - **Âge** (D-182) : `age` sur chaque tâche (et sur les lignes de Planifier) : `null`, ou `{ level: 'stale' | 'question',
@@ -134,11 +156,12 @@ ce qui y entre et ce qui n'y entre pas. Choisis ensuite les groupes (`GET /group
 
 ## 4. Planification (le cœur)
 
-- **Semaine** : `GET /week-plans/{semaine}` renvoie la page prête à afficher : bacs Inbox / Projets du mois / À
-  considérer aussi, budget, alertes, « pourquoi » de chaque tâche. Le moteur est déterministe.
+- **Semaine** : `GET /week-plans/{semaine}` renvoie la page prête à afficher : bacs Inbox / Projets du mois / Projets en
+  bonus (s'il y en a) / À considérer aussi, budget, alertes, « pourquoi » de chaque tâche. Le moteur est déterministe.
   - `POST /week-plans/{semaine}/propose` : proposition du moteur (les choix de l'utilisateur sont conservés).
   - `PUT /week-plans/{semaine}/items` `{ items: [{ taskId, kind: "week"|"bonus" }] }` : la sélection complète.
     Refus : `TASK_LOCKED` (attend la précédente), `PROJECT_NOT_ACTIVE` (projet ni prêt ni du mois), `TASK_NOT_TODO`.
+  - `cards[].hiddenTasks` : les tâches repliées, sélectionnables aussi si `locked` est faux (D-207).
   - Le dépassement de budget n'est **jamais bloquant** : il est signalé (alerte `BUDGET_OVER`).
   - `PATCH /week-plans/{semaine}` `{ budgetMin, budgetReason }` : budget ponctuel + **contexte** (fatigue,
     maladie, congés…). Le contexte est journalisé et figé dans le rapport de la semaine.
@@ -290,6 +313,9 @@ Règles en bref :
 | `DEADLINE_REQUIRED` / `DEADLINE_AFTER_QUARTER` | objectif : deadline obligatoire, dans son trimestre |
 | `INVALID_CRITICALITY` | criticité 1, 2 ou 3 |
 | `NOT_IN_OBJECTIVE` / `NOT_IN_PROJECT` / `REORDER_INCOMPLETE` | réordonnancement incohérent |
+| `INVALID_SHORT_NAME` / `SHORT_NAME_TAKEN` | nom court impossible comme nom de dossier / déjà pris dans le domaine |
+| `INVALID_VAULT_PATH` | chemin du vault : depuis la racine, en `.md`, sans caractère interdit |
+| `UNKNOWN_LINK_SCHEME` | lien sans préfixe connu |
 | `GROUP_IN_USE` / `GROUP_NAME_TAKEN` | groupe encore utilisé / nom déjà pris |
 | `INVALID_WEEK` / `INVALID_MONTH` / `INVALID_QUARTER` / `INVALID_PERIOD` | clé de période invalide |
 | `PERIOD_NOT_OVER` | rapport demandé pour une période pas encore terminée |
@@ -317,7 +343,7 @@ Chaque outil appelle l'API ci-dessus : mêmes règles, mêmes codes. Chaque para
 disent si l'outil lit (`readOnlyHint`) ou supprime / remplace l'existant (`destructiveHint` : demande d'abord à
 l'utilisateur). Un jeton « lecture » ne voit que les outils de lecture.
 
-- **Lecture** : `get_context` (vue d'ensemble), `get_guide` (ce document), `search`, `list_objectives`, `get_objective`,
+- **Lecture** : `get_context` (vue d'ensemble), `list_domains`, `get_guide` (ce document), `search`, `list_objectives`, `get_objective`,
   `list_projects`, `get_project`, `get_templates`, `get_experiences`, `list_meta_objectives`, `get_meta_objective`,
   `get_plan_graph`, `preview_plan_changes`, `list_tasks`, `list_inbox`, `get_task`, `get_calendar`, `parse_task`,
   `get_cap`, `get_week_plan`, `get_week_focus`, `list_reports`, `get_report`, `get_daily_recap`, `list_vacations`, `list_changes`, `list_souvenirs`, `get_souvenir`,

@@ -5,6 +5,7 @@ import { CSS } from '@dnd-kit/utilities';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { Fragment, type ReactNode, useEffect, useState } from 'react';
+import { ProjectCountButton, ProjectsOfPanel } from '../components/projects-of.tsx';
 import { PushConfig } from '../components/push.tsx';
 import { SaveBar, SaveScope, useSaveEntry } from '../components/save-bar.tsx';
 import { Breadcrumb, ThemeSwitch } from '../components/shell.tsx';
@@ -246,6 +247,7 @@ const CONFIG_BLOCKS: Partial<Record<ConfigTab, [string, string][]>> = {
   ],
   ia: [
     ['cfg-connexion', 'Connexion'],
+    ['cfg-vault', 'Vault Obsidian'],
     ['cfg-consignes', 'Consignes'],
     ['cfg-prompts', 'Prompts'],
   ],
@@ -1059,6 +1061,15 @@ function DomainsConfig() {
     (body: { name: string; colorLight: string; colorDark: string }) => post('/domains', body),
     { toast: 'Domaine ajouté.' },
   );
+  // D-209
+  const [listed, setListed] = useState<Domain | null>(null);
+  const [deleting, setDeleting] = useState<Domain | null>(null);
+  const remove = useAction((id: string) => del(`/domains/${id}`), {
+    onSuccess: () => setDeleting(null),
+    toast: 'Domaine supprimé.',
+  });
+  const groups = useGroups();
+  const emptied = (groups.data ?? []).filter((g) => g.domainId === deleting?.id).map((g) => `« ${g.name} »`);
   const [name, setName] = useState('');
   const byId = new Map(dl.domains.map((d) => [d.id, d]));
   const proposeWeights = () =>
@@ -1131,7 +1142,11 @@ function DomainsConfig() {
               <b>Couleurs</b> : une pour le thème clair, une pour le sombre ;
             </span>
             <span className="tip-li">
-              <b>Archiver</b> masque un domaine sans rien supprimer.
+              <b>Archiver</b> masque un domaine sans rien supprimer ;
+            </span>
+            <span className="tip-li">
+              <b>Supprimer</b> : seulement un domaine sans projet. Clique « n projets » pour les voir, fermés
+              compris, et changer leurs groupes.
             </span>
             <span className="tip-p">La description d'un domaine se rédige sur sa page (menu Domaines).</span>
           </>
@@ -1154,6 +1169,8 @@ function DomainsConfig() {
                         f={drafts[id]}
                         onChange={(f) => setDrafts((ds) => ({ ...ds, [id]: f }))}
                         onArchive={() => update.mutate({ id, body: { archived: !d.archived } })}
+                        onList={() => setListed(d)}
+                        onDelete={() => setDeleting(d)}
                       />
                     )}
                   </SortableDomain>
@@ -1177,6 +1194,29 @@ function DomainsConfig() {
           </InfoTip>
         </div>
       </Section>
+      {listed && (
+        <ProjectsOfPanel
+          title={`Projets · ${listed.name}`}
+          filter={{ domainId: listed.id }}
+          onClose={() => setListed(null)}
+        />
+      )}
+      <ConfirmDialog
+        open={!!deleting}
+        title="Supprimer le domaine ?"
+        busy={remove.isPending}
+        onClose={() => setDeleting(null)}
+        onConfirm={() => deleting && remove.mutate(deleting.id)}
+      >
+        <p className="m-0">
+          « {deleting?.name} » sera supprimé définitivement
+          {emptied.length > 0 && `, avec ses groupes vides (${emptied.join(', ')})`}. Ses tâches de l'Inbox,
+          ses envies et ses méta-objectifs restent, sans domaine.
+        </p>
+        <p className="m-0 text-[13px]" style={{ color: 'var(--text-muted)' }}>
+          Pour le masquer seulement, préfère « Archiver ».
+        </p>
+      </ConfirmDialog>
     </>
   );
 }
@@ -1188,11 +1228,15 @@ function DomainEditor({
   f,
   onChange: setF,
   onArchive,
+  onList,
+  onDelete,
 }: {
   d: Domain;
   f: DomainFields;
   onChange: (f: DomainFields) => void;
   onArchive: () => void;
+  onList: () => void;
+  onDelete: () => void;
 }) {
   return (
     <>
@@ -1235,11 +1279,22 @@ function DomainEditor({
       <button type="button" className="btn btn-sm btn-ghost" onClick={onArchive}>
         {d.archived ? 'Désarchiver' : 'Archiver'}
       </button>
+      <ProjectCountButton n={d.projectCount} what={d.name} onClick={onList} />
+      <button
+        type="button"
+        className="btn btn-sm btn-ghost"
+        disabled={d.projectCount > 0}
+        title={d.projectCount ? 'Contient des projets' : 'Supprimer'}
+        onClick={onDelete}
+      >
+        Supprimer
+      </button>
     </>
   );
 }
 
 function GroupsConfig() {
+  const [listed, setListed] = useState<{ id: string; name: string } | null>(null); // D-209
   const groups = useGroups();
   const dl = useDomainLookup();
   const [name, setName] = useState('');
@@ -1320,7 +1375,8 @@ function GroupsConfig() {
               ses domaines de ses groupes.
             </span>
             <span className="tip-p">
-              Un groupe qui contient encore des projets ne peut pas être supprimé.
+              <b>Un groupe qui contient encore des projets ne peut pas être supprimé</b> : clique « n projets
+              » pour les voir, fermés compris, et changer leur groupe.
             </span>
           </>
         }
@@ -1374,9 +1430,7 @@ function GroupsConfig() {
                     </option>
                   ))}
                 </select>
-                <span className="text-[12px]" style={{ color: 'var(--text-faint)', width: 90 }}>
-                  {g.projectCount} projet(s)
-                </span>
+                <ProjectCountButton n={g.projectCount} what={g.name} onClick={() => setListed(g)} />
                 <button
                   type="button"
                   className="btn btn-sm btn-ghost"
@@ -1391,6 +1445,13 @@ function GroupsConfig() {
           ))}
         </div>
       </Section>
+      {listed && (
+        <ProjectsOfPanel
+          title={`Projets · ${listed.name}`}
+          filter={{ groupId: listed.id }}
+          onClose={() => setListed(null)}
+        />
+      )}
     </>
   );
 }
@@ -2311,6 +2372,31 @@ function AiConfig({
             <span style={{ color: 'var(--text-muted)' }}> (état des réglages enregistrés)</span>
           </p>
         )}
+      </Block>
+      <Block
+        id="cfg-vault"
+        title="Vault Obsidian"
+        info={
+          <>
+            <span className="tip-p">
+              Le vault où tes projets gardent leurs notes. <b>Son nom exact</b>, tel qu'Obsidian l'affiche.
+            </span>
+            <span className="tip-p">
+              Il sert au lien ajouté à un projet dont la page du vault est renseignée. Vide : aucun lien.
+            </span>
+          </>
+        }
+      >
+        <div className="cfg-grid">
+          <Field label="Nom du vault">
+            <input
+              value={s['vault.name']}
+              maxLength={100}
+              onChange={(e) => set('vault.name', e.target.value)}
+              placeholder="ex. Mes notes"
+            />
+          </Field>
+        </div>
       </Block>
       <Block
         id="cfg-consignes"

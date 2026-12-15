@@ -97,7 +97,7 @@ jobs:
         run: |
           docker run --rm --entrypoint sh memento:ci -c '
             test -f docs/api/guide-ia.md &&
-            ! test -e maquettes && ! test -e memento-vue-plan && ! test -e data && ! test -e .git &&
+            ! test -e data && ! test -e .git &&
             test "$(ls docs)" = "api" && test "$(ls docs/api)" = "guide-ia.md" &&
             ! test -e node_modules/.bin/vitest && ! test -e node_modules/.bin/biome && ! test -e apps/api/test &&
             test -x node_modules/.bin/tsx && test -f apps/web/dist/index.html'

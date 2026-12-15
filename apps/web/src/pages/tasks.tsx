@@ -317,7 +317,9 @@ function BoardCard({
             <span>Inbox</span>
           ))}
         {t.isExperience && <ExperienceBadge />}
-        {t.bucket !== 'week' && t.status === 'todo' && <PlannedBadge week={t.plannedWeek} />}
+        {t.bucket !== 'week' && t.status === 'todo' && (
+          <PlannedBadge week={t.plannedWeek} bonus={t.plannedBonus} />
+        )}
         {t.locked && <LockIcon />}
         {t.dueDate && <span style={{ color: 'var(--late-text)' }}>Deadline {fmtDateShort(t.dueDate)}</span>}
         {t.postponeCount > 0 && <span>Reportée {t.postponeCount}×</span>}
@@ -385,7 +387,9 @@ export function TaskTable({
                     {t.title}
                   </button>
                   {t.isExperience && <ExperienceBadge />}
-                  {t.bucket !== 'week' && t.status === 'todo' && <PlannedBadge week={t.plannedWeek} />}
+                  {t.bucket !== 'week' && t.status === 'todo' && (
+                    <PlannedBadge week={t.plannedWeek} bonus={t.plannedBonus} />
+                  )}
                   {t.locked && (
                     <span style={{ color: 'var(--text-faint)' }}>
                       <LockIcon />

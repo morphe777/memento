@@ -1,4 +1,4 @@
-// Vue Plan acceptance criteria CA-01 to CA-15 (memento-vue-plan/04-criteres-acceptation.md).
+// Vue Plan acceptance criteria CA-01 to CA-15.
 import { readFileSync } from 'node:fs';
 import { eq, schema } from '@memento/db';
 import { describe, expect, it } from 'vitest';

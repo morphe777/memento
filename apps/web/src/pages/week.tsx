@@ -27,7 +27,7 @@ import {
   useDomainRows,
 } from '../components/ui.tsx';
 import { UnplannedPanel } from '../components/unplanned.tsx';
-import { get, post } from '../lib/api.ts';
+import { get, post, put } from '../lib/api.ts';
 import { fmtDateShort, fmtMin, fmtMonthName, shiftIsoWeek, weekNumber } from '../lib/format.ts';
 import { useAction, useDomainLookup, useIsPhone, useMe } from '../lib/hooks.ts';
 import type { Execution } from '../lib/types.ts';
@@ -47,6 +47,23 @@ export function WeekPage({ semaine }: { semaine?: string }) {
   if (q.isError) return <ErrorBox error={q.error} />;
   if (!q.data) return <Loading />;
   return phone ? <WeekPhone ex={q.data} /> : <WeekDesktop ex={q.data} />;
+}
+
+/** D-207: a « Bonus » task goes to « Semaine », from Ma semaine. */
+function ToWeekButton({ id }: { id: string }) {
+  const run = useAction(() => put(`/tasks/${id}/current-week`, { inWeek: true }), {
+    toast: 'Ajoutée à la semaine.',
+  });
+  return (
+    <button
+      type="button"
+      className="btn btn-sm flex-none"
+      disabled={run.isPending}
+      onClick={() => run.mutate(undefined)}
+    >
+      + Semaine
+    </button>
+  );
 }
 
 function useToggle() {
@@ -297,6 +314,7 @@ function WeekDesktop({ ex }: { ex: Execution }) {
                     </span>
                   )}
                 </div>
+                <ToWeekButton id={b.taskId} />
                 {/* Same project column as the week's tasks. */}
                 <span
                   className="flex-none truncate text-[13px]"
@@ -785,6 +803,7 @@ function WeekPhone({ ex }: { ex: Execution }) {
                   </span>
                 )}
               </div>
+              <ToWeekButton id={b.taskId} />
               <button
                 type="button"
                 className="btn btn-sm"

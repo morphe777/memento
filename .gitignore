@@ -16,3 +16,17 @@ e2e/playwright-report/
 # Design folders handed over for a feature and personal audit notes: never in the repository.
 /memento-*/
 /docs/audit/
+
+# Working documents (specs, decisions, mockups, instructions for the AI): kept on this machine only.
+/CLAUDE.md
+/docs/*
+!/docs/api/
+/docs/api/*
+!/docs/api/guide-ia.md
+/maquettes/
+
+# Personal dev skill (link to ~/_Skills, not part of the app)
+.claude/skills/
+
+# Follow-up files of complex tasks (dev skill)
+.suivi/

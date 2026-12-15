@@ -1,5 +1,5 @@
 // Authentication: web users by session cookie (actor 'me'), AI / robots by bearer secret token (actor 'ai:<name>').
-// Passwords hashed with argon2id; session ids and tokens stored as SHA-256 hashes only (dossier de dev §12).
+// Passwords hashed with argon2id; session ids and tokens stored as SHA-256 hashes only.
 import { createHash, randomBytes } from 'node:crypto';
 import { and, type Db, eq, ne, schema } from '@memento/db';
 import { type Actor, DomainError, NotFoundError, newId } from '@memento/domain';

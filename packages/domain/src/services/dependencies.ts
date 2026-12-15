@@ -1,4 +1,4 @@
-// Project dependencies (memento-vue-plan/02 §2): dependsOn is the only source of truth for the order of projects
+// Project dependencies: dependsOn is the only source of truth for the order of projects
 // (DM-100). Writes check DM-105 (no loop, no self-dependency); « libre » means « no dependency » (DM-104).
 import { and, eq, inArray, or, schema } from '@memento/db';
 import { audit, type Ctx, ctxNowIso, tx } from '../context.ts';

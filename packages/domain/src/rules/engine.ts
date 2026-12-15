@@ -1,4 +1,4 @@
-// Monday proposal engine (dossier de dev §6, Specs §4b). Pure and deterministic: same input = same output (Q-25).
+// Monday proposal engine. Pure and deterministic: same input = same output (Q-25).
 import {
   addDays,
   daysBetween,
@@ -17,7 +17,7 @@ import { delayMin, type PaceCalendar, plannedToDateMin, weekToDoMin } from './de
 import { type InboxAge, type InboxAgeThresholds, inboxAge } from './inbox-age.ts';
 import { budgetMinutes, budgetStatus } from './tasks.ts';
 
-/** CH-05 guard-rail domains (by name, see docs/DECISIONS.md D-15). */
+/** CH-05 guard-rail domains (by name, D-15). */
 export const GUARDED_DOMAIN_NAMES = ['Santé', 'Famille'] as const;
 
 export interface EngineDomain {
@@ -46,6 +46,8 @@ export interface EngineProject {
   /** DM-106: unfinished prerequisites (id + title): their tasks are proposed first. */
   waitingOn?: { id: string; title: string }[];
   importance?: 'low' | 'normal' | 'high';
+  /** D-208: in its month as a bonus: not a month project for the engine. */
+  monthBonus?: boolean;
 }
 
 /** API-15: at a close score, tasks of a project waiting for another come after those of its prerequisite. */
@@ -216,7 +218,10 @@ interface Prepared {
 // DM-106: a project waiting for another one stays eligible (a dependency never blocks).
 const eligibleProject = (p: EngineProject) => p.status === 'active' || p.status === 'ready';
 
-const isMonthProject = (P: Prepared, p: EngineProject) => !!p.monthFlag && P.months.includes(p.monthFlag);
+const inMonth = (P: Prepared, p: EngineProject) => !!p.monthFlag && P.months.includes(p.monthFlag);
+const isMonthProject = (P: Prepared, p: EngineProject) => inMonth(P, p) && !p.monthBonus;
+/** D-208 */
+const isBonusProject = (P: Prepared, p: EngineProject) => inMonth(P, p) && !!p.monthBonus;
 
 function prepare(input: EngineInput): Prepared {
   const tasksByProject = new Map<string, EngineTask[]>();
@@ -363,6 +368,11 @@ export function propose(input: EngineInput): Proposal {
     .filter((g) => g.key !== 'inbox')
     .flatMap((g) => g.cards.flatMap((c) => c.tasks.filter((t) => !t.locked).map((t) => t.taskId)));
   const visible = new Set(visibleIds);
+  const projectOf = new Map(input.tasks.map((t) => [t.id, t.projectId]));
+  const ofBonusProject = (taskId: string) => {
+    const p = P.projectById.get(projectOf.get(taskId) ?? '');
+    return !!p && isBonusProject(P, p);
+  };
   const bonus = scored
     .filter(
       (s) =>
@@ -370,6 +380,8 @@ export function propose(input: EngineInput): Proposal {
         visible.has(s.taskId) &&
         !P.input.tasks.find((t) => t.id === s.taskId)?.isExperience,
     )
+    // D-208: the projects put in bonus for the month come first.
+    .sort((a, b) => Number(ofBonusProject(b.taskId)) - Number(ofBonusProject(a.taskId)))
     .slice(0, input.bonusCount)
     .map(({ taskId, score }) => ({ taskId, score, why: 'Bonus suggéré par le moteur' }));
   return { week, bonus };
@@ -402,7 +414,7 @@ export interface PageCard {
   waitingOn: string[];
   tasks: PageTask[];
   hidden: { taskId: string; title: string; durationMin: number | null }[];
-  /** Inbox only: the folded tasks are selectable too (any Inbox task is available). */
+  /** The folded tasks, selectable too (D-207: those of a project when they wait for nothing, else locked). */
   hiddenTasks: PageTask[];
   /** Inbox only: folded tasks whose deadline falls this week or earlier (warning on the fold). */
   hiddenDueCount: number;
@@ -416,7 +428,7 @@ export interface PageCard {
 export const INBOX_VISIBLE = 3;
 
 export interface PageGroup {
-  key: 'inbox' | 'month' | 'consider' | 'envies';
+  key: 'inbox' | 'month' | 'bonus' | 'consider' | 'envies';
   name: string;
   hint: string;
   countLabel: string;
@@ -566,7 +578,7 @@ export function buildPlanningPage(input: EngineInput, chosen: Map<string, Select
         waitingOn: (p.waitingOn ?? []).map((w) => w.title),
         tasks: visible.map((t) => row(t, !avail.has(t.id) && !chosenSet.has(t.id))),
         hidden: pending.slice(k).map((t) => ({ taskId: t.id, title: t.title, durationMin: t.durationMin })),
-        hiddenTasks: [],
+        hiddenTasks: pending.slice(k).map((t) => row(t, !avail.has(t.id))),
         hiddenDueCount: 0,
         laterRecurring: [],
         deltaMin: isMonthProject(P, p) ? projectDelayMin(p, ptasks, input.today, input.paceCalendar) : null,
@@ -586,6 +598,12 @@ export function buildPlanningPage(input: EngineInput, chosen: Map<string, Select
     })
     .sort((a, b) => b.best - a.best || a.card.title.localeCompare(b.card.title));
 
+  // D-208: the projects put in bonus for the month, apart.
+  const bonusCards = eligible
+    .filter((p) => isBonusProject(P, p))
+    .map((p) => card(p, 1))
+    .sort((a, b) => b.best - a.best || a.card.title.localeCompare(b.card.title));
+
   // "À considérer aussi": other active projects, top N by best score; CH-05 guard-rails first; chosen kept.
   const guarded = new Set(
     input.domains
@@ -597,7 +615,7 @@ export function buildPlanningPage(input: EngineInput, chosen: Map<string, Select
       .map((d) => d.id),
   );
   const others = eligible
-    .filter((p) => !isMonthProject(P, p))
+    .filter((p) => !inMonth(P, p))
     .map((p) => ({ p, ...card(p, 1), guard: p.domainIds.some((id) => guarded.has(id)) }))
     .filter((x) => x.card.tasks.some((t) => !t.locked || t.selection));
   others.sort(
@@ -654,6 +672,17 @@ export function buildPlanningPage(input: EngineInput, chosen: Map<string, Select
       countLabel: `${monthCards.length} projet${monthCards.length > 1 ? 's' : ''}`,
       cards: monthCards.map((c) => c.card),
     },
+    ...(bonusCards.length
+      ? [
+          {
+            key: 'bonus' as const,
+            name: 'Projets en bonus',
+            hint: "seulement si j'ai du temps en plus",
+            countLabel: `${bonusCards.length} projet${bonusCards.length > 1 ? 's' : ''}`,
+            cards: bonusCards.map((c) => c.card),
+          },
+        ]
+      : []),
     {
       key: 'consider',
       name: 'À considérer aussi',

@@ -1,4 +1,4 @@
-import { asc, eq, inArray, schema } from '@memento/db';
+import { and, asc, eq, inArray, schema } from '@memento/db';
 // D-100: « Cap », the cheat sheet of what I am running after this quarter and this month: meta-objectives,
 // objectives of the quarter and month projects, each with its « why » in a few words (motive, keyword in
 // **bold**). Its reminders feed the line of Ma semaine. Read only; the motives are edited on each entity.
@@ -33,7 +33,7 @@ export function getCap(ctx: Ctx, at?: { month?: string }) {
     ctx.db
       .select()
       .from(project)
-      .where(eq(project.monthFlag, month))
+      .where(and(eq(project.monthFlag, month), eq(project.monthBonus, false))) // D-208
       .all()
       .filter((p) => ['active', 'paused', 'done'].includes(p.status)),
   );

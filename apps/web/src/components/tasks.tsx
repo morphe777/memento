@@ -261,8 +261,11 @@ export function TaskList({
   onOpen,
   showDone = true,
   sequential = false,
+  selection,
 }: {
   tasks: Task[];
+  /** D-210: the rows are ticked for one action on several tasks, instead of being moved or checked. */
+  selection?: { ids: string[]; toggle: (id: string) => void };
   projectId: string | null;
   /** D-101: show the chains (a free task starts a new one). */
   sequential?: boolean;
@@ -311,7 +314,18 @@ export function TaskList({
                   borderTop: sequential && t.isFree && i > 0 ? '2px dashed var(--divider)' : undefined,
                 }}
               >
-                {handle}
+                {selection ? (
+                  <span className="flex-none grid place-items-center" style={{ width: 28, minHeight: 32 }}>
+                    <input
+                      type="checkbox"
+                      checked={selection.ids.includes(t.id)}
+                      onChange={() => selection.toggle(t.id)}
+                      aria-label={`Sélectionner « ${t.title} »`}
+                    />
+                  </span>
+                ) : (
+                  handle
+                )}
                 <span
                   className="mono text-[12px] flex-none pt-1 flex items-center"
                   style={{ width: 18, color: 'var(--text-ghost)' }}
@@ -327,7 +341,7 @@ export function TaskList({
                 <button
                   type="button"
                   className="flex-1 min-w-0 flex flex-col gap-1 text-left border-0 bg-transparent p-0 cursor-pointer"
-                  onClick={() => onOpen(t.id)}
+                  onClick={() => (selection ? selection.toggle(t.id) : onOpen(t.id))}
                 >
                   <span className="flex flex-wrap items-center gap-2">
                     <span
@@ -337,7 +351,7 @@ export function TaskList({
                       {t.title}
                     </span>
                     {t.isExperience && <ExperienceBadge />}
-                    {t.status === 'todo' && <PlannedBadge week={t.plannedWeek} />}
+                    {t.status === 'todo' && <PlannedBadge week={t.plannedWeek} bonus={t.plannedBonus} />}
                     {t.locked && (
                       <span style={{ color: 'var(--text-faint)' }}>
                         <LockIcon />
@@ -639,8 +653,10 @@ function TaskForm({ t, onClose }: { t: TaskDetail; onClose: () => void }) {
   };
   const complete = useAction(() => post(`/tasks/${t.id}/${t.status === 'done' ? 'uncomplete' : 'complete'}`));
   // D-119: add to / remove from the current week from the task itself.
-  const toWeek = useAction(() => put(`/tasks/${t.id}/current-week`, { inWeek: !t.inPlan }), {
-    toast: t.inPlan ? 'Retirée de la semaine en cours.' : 'Ajoutée à la semaine en cours.',
+  // D-207: a task in « Bonus » is not in « Semaine »: the button puts it there.
+  const inWeek = t.inPlan && !t.plannedBonus;
+  const toWeek = useAction(() => put(`/tasks/${t.id}/current-week`, { inWeek: !inWeek }), {
+    toast: inWeek ? 'Retirée de la semaine en cours.' : 'Ajoutée à la semaine en cours.',
   });
   const cancel = useAction(
     () => patch(`/tasks/${t.id}`, { status: t.status === 'cancelled' ? 'todo' : 'cancelled' }),
@@ -684,7 +700,7 @@ function TaskForm({ t, onClose }: { t: TaskDetail; onClose: () => void }) {
       <div className="text-[13px]" style={{ color: 'var(--text-faint)' }}>
         {STATUS_LABEL[t.status]} · créée par {t.createdBy === 'me' ? 'moi' : t.createdBy}{' '}
         {t.locked && '· verrouillée (attend la tâche précédente)'}{' '}
-        {t.status === 'todo' && <PlannedBadge week={t.plannedWeek} />}
+        {t.status === 'todo' && <PlannedBadge week={t.plannedWeek} bonus={t.plannedBonus} />}
       </div>
       <Field label="Titre">
         <input value={f.title} onChange={(e) => set('title', e.target.value)} />
@@ -800,7 +816,7 @@ function TaskForm({ t, onClose }: { t: TaskDetail; onClose: () => void }) {
             disabled={toWeek.isPending || (t.locked && !t.inPlan)}
             title={t.locked && !t.inPlan ? 'Elle attend la tâche précédente.' : undefined}
           >
-            {t.inPlan ? 'Retirer de la semaine' : '+ Semaine en cours'}
+            {inWeek ? 'Retirer de la semaine' : '+ Semaine en cours'}
           </button>
         )}
         <button type="button" className="btn" onClick={() => cancel.mutate(undefined)}>
@@ -884,8 +900,14 @@ function TaskForm({ t, onClose }: { t: TaskDetail; onClose: () => void }) {
 }
 
 function ResourceLink({ r }: { r: Resource }) {
-  return /^https?:\/\//.test(r.url) ? (
-    <a href={r.url} target="_blank" rel="noreferrer noopener" className="underline truncate">
+  // D-206: a web page opens in a new tab; any other link is handed to its application.
+  return r.openable ? (
+    <a
+      href={r.url}
+      target={/^https?:/i.test(r.url) ? '_blank' : undefined}
+      rel="noreferrer noopener"
+      className="underline truncate"
+    >
       {r.label}
     </a>
   ) : (
@@ -967,8 +989,8 @@ export function Resources({
         <input
           value={url}
           onChange={(e) => setUrl(e.target.value)}
-          placeholder="URL ou chemin"
-          aria-label="URL ou chemin"
+          placeholder="https://, obsidian://, smb://…"
+          aria-label="Lien"
           style={{ flex: '2 1 200px' }}
         />
         <button type="submit" className="btn" disabled={!url.trim()}>

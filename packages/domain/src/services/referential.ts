@@ -4,6 +4,7 @@ import { audit, type Ctx, ctxNowIso, newId, tx } from '../context.ts';
 import { assertFound, DomainError } from '../errors.ts';
 import { checkCriticality, checkObjectiveDeadline } from '../rules/objectives.ts';
 import { objectiveProgressPct } from '../rules/projects.ts';
+import { assertLink, isOpenableLink } from '../rules/vault.ts';
 import type {
   DomainCreate,
   DomainPatch,
@@ -58,6 +59,63 @@ export function updateDomain(ctx: Ctx, id: string, patch: DomainPatch) {
     const after = getDomain(ctx, id);
     audit(ctx, 'domain', id, patch.archived === true ? 'archive' : 'update', before, after);
     return after;
+  });
+}
+
+/** D-209: the domains with the number of their projects, closed ones and ideas included. */
+export function listDomainsWithCounts(ctx: Ctx) {
+  const counts = new Map(
+    ctx.db
+      .select({ id: group.domainId, n: sql<number>`count(distinct ${projectGroup.projectId})` })
+      .from(projectGroup)
+      .innerJoin(group, eq(group.id, projectGroup.groupId))
+      .groupBy(group.domainId)
+      .all()
+      .map((r) => [r.id, r.n]),
+  );
+  return listDomains(ctx).map((d) => ({ ...d, projectCount: counts.get(d.id) ?? 0 }));
+}
+
+/**
+ * D-209: deletes a domain without any project (whatever their status), with its groups, then empty. The Inbox tasks,
+ * envies and meta-objectives filed in it stay, without a domain.
+ */
+export function deleteDomain(ctx: Ctx, id: string) {
+  return tx(ctx, () => {
+    const before = getDomain(ctx, id);
+    const groups = ctx.db.select({ id: group.id }).from(group).where(eq(group.domainId, id)).all();
+    const used = groups.length
+      ? ctx.db
+          .select()
+          .from(projectGroup)
+          .where(
+            inArray(
+              projectGroup.groupId,
+              groups.map((g) => g.id),
+            ),
+          )
+          .get()
+      : undefined;
+    if (used)
+      throw new DomainError('DOMAIN_IN_USE', 'Ce domaine contient des projets : déplace-les d’abord.');
+    for (const g of groups) deleteGroup(ctx, g.id);
+    for (const [type, table, column] of [
+      ['task', schema.task, 'domainId'],
+      ['meta_objective', metaObjective, 'primaryDomainId'],
+    ] as const) {
+      const col = type === 'task' ? schema.task.domainId : metaObjective.primaryDomainId;
+      for (const r of ctx.db.select({ id: table.id }).from(table).where(eq(col, id)).all()) {
+        ctx.db
+          .update(table)
+          .set({ [column]: null, updatedAt: ctxNowIso(ctx) })
+          .where(eq(table.id, r.id))
+          .run();
+        audit(ctx, type, r.id, 'update', { [column]: id }, { [column]: null });
+      }
+    }
+    ctx.db.delete(domain).where(eq(domain.id, id)).run();
+    audit(ctx, 'domain', id, 'delete', before, null);
+    return { ok: true as const };
   });
 }
 
@@ -367,10 +425,12 @@ export const listResources = (ctx: Ctx, ownerType: string, ownerIds: string[]) =
         )
         .orderBy(asc(resourceLink.createdAt))
         .all()
+        .map((r) => ({ ...r, openable: isOpenableLink(r.url) })) // D-206: shown as a link to click
     : [];
 
 export function createResource(ctx: Ctx, input: ResourceCreate) {
   return tx(ctx, () => {
+    assertLink(input.url); // D-206
     const table = { objective, project, task: schema.task, group }[input.ownerType];
     assertFound(
       ctx.db.select({ id: table.id }).from(table).where(eq(table.id, input.ownerId)).get(),

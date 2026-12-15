@@ -1,4 +1,4 @@
-// Shared components (dossier de dev §11), values copied from the validated mockups.
+// Shared components, values copied from the validated mockups.
 import { Link } from '@tanstack/react-router';
 import { type CSSProperties, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -54,11 +54,21 @@ export function TaskCheck({
 export const ExperienceBadge = () => <span className="badge-experience">Expérience</span>;
 export const BonusBadge = () => <span className="badge-bonus">Bonus</span>;
 /** D-151: the task is in the plan of this week or of a week ahead (the first one). */
-export function PlannedBadge({ week }: { week: string | null | undefined }) {
+export function PlannedBadge({ week, bonus }: { week: string | null | undefined; bonus?: boolean }) {
   const me = useMe();
   if (!week) return null;
   const current = week === me.data?.currentWeek;
   const monday = fmtDateShort(isoWeekMonday(week));
+  // D-207: a « Bonus » is not planned work: it says so, and can still go to « Semaine ».
+  if (bonus)
+    return (
+      <span
+        className="badge-bonus"
+        title={current ? 'En bonus cette semaine' : `En bonus, semaine du ${monday}`}
+      >
+        Bonus
+      </span>
+    );
   return (
     <span
       className="badge-planned"

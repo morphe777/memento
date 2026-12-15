@@ -8,7 +8,7 @@ import { DomainError } from '../errors.ts';
 import { OBJECTIVE_RECURRENCE_MONTHS } from '../rules/recurrence.ts';
 import { addMonths, monthOf, parisDate, quarterOf, shiftMonth } from '../time.ts';
 import { duplicateProject } from './duplicate.ts';
-import { getProject, getProjectRow, setProjectMonth } from './projects.ts';
+import { getProject, getProjectRow, setProjectMonth, syncVaultLink } from './projects.ts';
 import { createObjective, getObjective, refreshObjectiveProgress, updateObjective } from './referential.ts';
 
 const { project, projectGroup, task, objective } = schema;
@@ -55,14 +55,18 @@ export function renewProject(ctx: Ctx, id: string, opts: { missed?: boolean } = 
     .set({
       recurrence: p.recurrence,
       previousId: id,
+      // D-204, D-205: same scope, same folder: the occurrences share the short name and the vault page.
+      shortName: p.shortName,
+      vaultPath: p.vaultPath,
       startDate: p.startDate ? addMonths(p.startDate, months) : null,
       dueDate: p.dueDate ? addMonths(p.dueDate, months) : null,
       updatedAt: ctxNowIso(ctx),
     })
     .where(eq(project.id, next.id))
     .run();
+  syncVaultLink(ctx, next.id);
   try {
-    setProjectMonth(ctx, next.id, month); // planned for the next period (D-42), if complete (RB-02)
+    setProjectMonth(ctx, next.id, month, p.monthBonus); // planned for the next period (D-42), if complete (RB-02)
   } catch (e) {
     if (!(e instanceof DomainError)) throw e; // incomplete: stays « prêt », listed « à compléter »
   }

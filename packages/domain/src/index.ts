@@ -13,6 +13,7 @@ export * from './schemas.ts';
 export * from './seed.ts';
 export * from './seed-data.ts';
 export * from './services/board.ts';
+export * from './services/bulk.ts';
 export * from './services/calendar.ts';
 export * from './services/cap.ts';
 export * from './services/changes.ts';

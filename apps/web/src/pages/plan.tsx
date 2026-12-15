@@ -61,7 +61,7 @@ export function PlanPage({
     </div>
   );
   if (vue === 'mois') return <MonthPlanPage mois={mois} tabs={tabs} />;
-  // memento-vue-plan V-20: the Vue Plan replaces the former quarter page (and the « Carte » of Objectifs).
+  // V-20: the Vue Plan replaces the former quarter page (and the « Carte » of Objectifs).
   if (vue === 'trimestre') return <PlanViewPage tabs={tabs} />;
   return <WeekPlanPage semaine={semaine} tabs={tabs} />;
 }
@@ -431,29 +431,11 @@ function ProjectCard({
       ))}
       {hidden > 0 && (
         <>
-          {open && inbox && (
+          {/* D-207: the folded tasks of a project are chosen like the others; one that waits is greyed. */}
+          {open && (
             <div style={{ background: 'var(--surface-2)' }}>
               {card.hiddenTasks.map((t) => (
                 <PlanTaskRow key={t.taskId} t={t} onToggle={onToggle} busy={busy} />
-              ))}
-            </div>
-          )}
-          {open && !inbox && (
-            <div style={{ background: 'var(--surface-2)' }}>
-              {card.hidden.map((h) => (
-                <div
-                  key={h.taskId}
-                  className="row-line flex items-center gap-3"
-                  style={{
-                    padding: '7px 16px',
-                    color: 'var(--text-faint)',
-                  }}
-                >
-                  <span className="flex-1 min-w-0 text-[13px]">{h.title}</span>
-                  <span className="mono flex-none text-[12px]">
-                    {h.durationMin ? fmtMin(h.durationMin) : '?'}
-                  </span>
-                </div>
               ))}
             </div>
           )}

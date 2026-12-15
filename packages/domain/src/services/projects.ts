@@ -16,6 +16,7 @@ import {
   tooLongWarnings,
 } from '../rules/projects.ts';
 import { upcomingObjectiveOccurrences } from '../rules/recurrence.ts';
+import { cleanShortName, cleanVaultPath, obsidianUrl } from '../rules/vault.ts';
 import type { ProjectCreate, ProjectPatch } from '../schemas.ts';
 import { getSettings } from '../settings.ts';
 import { monthEnd, monthOf, parisDate, quarterOf, shiftQuarter } from '../time.ts';
@@ -29,7 +30,7 @@ import {
   stripObjectiveDependencies,
 } from './dependencies.ts';
 import { closeMissedRecurringProjects, renewProject } from './recurrence.ts';
-import { refreshObjectiveProgress } from './referential.ts';
+import { createResource, deleteResource, listResources, refreshObjectiveProgress } from './referential.ts';
 import { createTasks } from './tasks.ts';
 
 const { project, projectGroup, group, domain, task, objective } = schema;
@@ -189,6 +190,70 @@ export function listProjects(
   return out;
 }
 
+/** The occurrences of one recurring project (D-62): the project itself when it does not recur. */
+function seriesIds(ctx: Ctx, id: string): Set<string> {
+  const rows = ctx.db.select({ id: project.id, previousId: project.previousId }).from(project).all();
+  const previous = new Map(rows.map((r) => [r.id, r.previousId]));
+  const root = (x: string) => {
+    const seen = new Set<string>();
+    let at = x;
+    while (!seen.has(at)) {
+      seen.add(at);
+      const p = previous.get(at);
+      if (!p || !previous.has(p)) break;
+      at = p;
+    }
+    return at;
+  };
+  const mine = root(id);
+  return new Set(rows.filter((r) => root(r.id) === mine).map((r) => r.id));
+}
+
+/**
+ * D-204: a short name is used once per primary domain, whatever the status (the folder of a finished project is still
+ * there) and the case. The occurrences of a recurring project share theirs.
+ */
+function assertShortNameFree(ctx: Ctx, id: string) {
+  const p = getProjectRow(ctx, id);
+  if (!p.shortName) return;
+  const key = p.shortName.toLowerCase();
+  const others = ctx.db
+    .select()
+    .from(project)
+    .all()
+    .filter(
+      (o) => o.id !== id && o.primaryDomainId === p.primaryDomainId && o.shortName?.toLowerCase() === key,
+    );
+  if (!others.length) return;
+  const series = seriesIds(ctx, id);
+  const taken = others.find((o) => !series.has(o.id));
+  if (taken)
+    throw new DomainError(
+      'SHORT_NAME_TAKEN',
+      `Le nom court « ${p.shortName} » est déjà pris dans ce domaine par « ${taken.title} ».`,
+    );
+}
+
+/**
+ * D-205: a project with a vault path has a link that opens its page, made when it has no obsidian:// link yet. The
+ * link Mémento made follows the path; a link added by hand is never touched.
+ */
+export function syncVaultLink(ctx: Ctx, id: string, pathBefore: string | null = null) {
+  const p = getProjectRow(ctx, id);
+  const vault = getSettings(ctx)['vault.name'];
+  if (!vault || p.vaultPath === pathBefore) return;
+  const links = listResources(ctx, 'project', [id]).filter((r) => /^obsidian:/i.test(r.url));
+  const made = pathBefore ? links.filter((r) => r.url === obsidianUrl(vault, pathBefore)) : [];
+  for (const r of made) deleteResource(ctx, r.id);
+  if (p.vaultPath && links.length === made.length)
+    createResource(ctx, {
+      ownerType: 'project',
+      ownerId: id,
+      label: 'Page Obsidian',
+      url: obsidianUrl(vault, p.vaultPath),
+    });
+}
+
 /** RB-04: recompute domains after a group change. Keeps the current primary when still valid. */
 export function recomputeProjectDomains(ctx: Ctx, id: string, requestedPrimary?: string | null) {
   const p = getProjectRow(ctx, id);
@@ -203,6 +268,7 @@ export function recomputeProjectDomains(ctx: Ctx, id: string, requestedPrimary?:
       .run();
     // RB-13: domain change is journaled; frozen reports are untouched.
     audit(ctx, 'project', id, 'domain_change', { primaryDomainId: p.primaryDomainId }, { primaryDomainId });
+    assertShortNameFree(ctx, id); // D-204
   }
 }
 
@@ -265,6 +331,8 @@ export function createProject(ctx: Ctx, input: ProjectCreate) {
         createdBy: ctx.actor,
         ...fields,
         description: fields.description ?? '', // D-119: the template only guides the AI
+        shortName: cleanShortName(fields.shortName ?? null),
+        vaultPath: cleanVaultPath(fields.vaultPath ?? null),
         status: 'idea', // RB-01: an idea only needs a title (and a group, D-04)
         primaryDomainId,
         positionInObjective: nextPositionInObjective(ctx, fields.objectiveId),
@@ -272,7 +340,9 @@ export function createProject(ctx: Ctx, input: ProjectCreate) {
       .run();
     for (const g of [...new Set(groupIds)])
       ctx.db.insert(projectGroup).values({ projectId: id, groupId: g }).run();
+    assertShortNameFree(ctx, id); // D-204
     audit(ctx, 'project', id, 'create', null, getProject(ctx, id));
+    syncVaultLink(ctx, id); // D-205
     // DM-101: created in an objective, it follows the last project of the path unless free or told otherwise.
     const wanted =
       dependsOn ??
@@ -295,6 +365,8 @@ export function updateProject(ctx: Ctx, id: string, patch: ProjectPatch) {
       updatedAt: ctxNowIso(ctx),
       lastTouchedAt: ctxNowIso(ctx),
     };
+    if (patch.shortName !== undefined) set.shortName = cleanShortName(patch.shortName);
+    if (patch.vaultPath !== undefined) set.vaultPath = cleanVaultPath(patch.vaultPath);
     const moved = patch.objectiveId !== undefined && patch.objectiveId !== before.objectiveId;
     if (moved) {
       if (patch.objectiveId)
@@ -314,8 +386,11 @@ export function updateProject(ctx: Ctx, id: string, patch: ProjectPatch) {
     if (patch.status && patch.status !== before.status) {
       set.monthFlag = null;
       set.extendNextMonth = false; // D-192
+      set.monthBonus = false; // D-208
     }
     ctx.db.update(project).set(set).where(eq(project.id, id)).run();
+    if (patch.shortName !== undefined || patch.primaryDomainId) assertShortNameFree(ctx, id); // D-204
+    syncVaultLink(ctx, id, before.vaultPath); // D-205
     if (moved && !patch.objectiveId)
       removeAllDependencies(ctx, id); // back to the reserve: no more links
     else if (moved && !before.objectiveId && !(patch.isFree ?? before.isFree) && !before.dependsOn.length) {
@@ -464,15 +539,19 @@ export function extendProject(ctx: Ctx, id: string, on: boolean) {
  * D-42 (Planifier › Mois): choose a project for a month, or drop it (month = null).
  * Choosing needs RB-02 complete. Current month → « actif » ; a later month → stays « prêt », planned (monthFlag);
  * the month roll activates it on the 1st. Dropping a month project sends it back to « prêt ».
+ * D-208: `bonus` = in the month only with spare time: it counts nowhere (load, delay, alerts, reports) and the engine
+ * proposes its tasks in « Bonus ».
  */
-export function setProjectMonth(ctx: Ctx, id: string, month: string | null) {
+export function setProjectMonth(ctx: Ctx, id: string, month: string | null, bonus = false) {
   return tx(ctx, () => {
     const before = getProject(ctx, id);
     const current = monthOf(parisDate(ctxNow(ctx)));
     const set: Partial<typeof project.$inferInsert> = {
       updatedAt: ctxNowIso(ctx),
       lastTouchedAt: ctxNowIso(ctx),
-      extendNextMonth: false, // D-192: leaving or changing its month drops the extension
+      // D-192: leaving or changing its month drops the extension (bonus or not in the same month: kept).
+      extendNextMonth: month === before.monthFlag && before.extendNextMonth,
+      monthBonus: !!month && bonus, // D-208
     };
     if (month) {
       if (!['ready', 'active'].includes(before.status))
@@ -535,8 +614,10 @@ export function rollMonth(ctx: Ctx, month: string) {
           .update(project)
           .set({
             status: 'ready',
-            previousMonthFlag: r.monthFlag,
+            // D-208: a bonus project was not promised: it does not come back as « non terminé le mois dernier ».
+            previousMonthFlag: r.monthBonus ? null : r.monthFlag,
             monthFlag: null,
+            monthBonus: false,
             updatedAt: ctxNowIso(ctx),
           })
           .where(eq(project.id, r.id))
@@ -565,7 +646,7 @@ export function rollMonth(ctx: Ctx, month: string) {
       } else if (r.status === 'ready' && r.monthFlag && r.monthFlag < month) {
         ctx.db
           .update(project)
-          .set({ monthFlag: null, updatedAt: ctxNowIso(ctx) })
+          .set({ monthFlag: null, monthBonus: false, updatedAt: ctxNowIso(ctx) })
           .where(eq(project.id, r.id))
           .run();
         audit(ctx, 'project', r.id, 'month_end', { monthFlag: r.monthFlag }, { monthFlag: null }); // M-11

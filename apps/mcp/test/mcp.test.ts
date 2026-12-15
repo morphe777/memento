@@ -68,6 +68,7 @@ describe('MCP L6', () => {
       'get_guide',
       'get_experiences',
       'get_context',
+      'list_domains',
       'create_idea',
       'create_project',
       'promote_idea',
@@ -100,6 +101,37 @@ describe('MCP L6', () => {
     // D-60: deletion tools exist, for explicit requests only (said in their description).
     for (const n of ['delete_task', 'delete_project', 'delete_objective', 'delete_meta_objective'])
       expect(names).toContain(n);
+  });
+
+  it('D-204 to D-206: exact domain names, short name and vault page of a project, obsidian link', async () => {
+    const tool = async (name: string, args: unknown) => {
+      const { body } = await rpc('tools/call', { name, arguments: args });
+      const text = body.result.content[0].text;
+      return body.result.isError ? text : JSON.parse(text);
+    };
+    const domains = await tool('list_domains', {});
+    expect(Object.keys(domains[0])).toEqual(['id', 'name', 'description', 'archived']);
+    const groups = (await api.inject({ url: '/api/v1/groups', headers: { cookie } })).json();
+    const made = await tool('create_project', {
+      title: 'Serre du jardin',
+      groupIds: [groups[0].id],
+      shortName: 'Serre',
+      vaultPath: 'Maison/Serre/Serre.md',
+      tasks: [{ title: 'Mesurer', durationMin: 15 }],
+    });
+    expect(made).toMatchObject({ shortName: 'Serre', vaultPath: 'Maison/Serre/Serre.md' });
+    await tool('update_project', { id: made.id, shortName: 'Serre 2' });
+    expect(await tool('get_project', { id: made.id })).toMatchObject({ shortName: 'Serre 2' });
+    const listed = await tool('list_projects', {});
+    expect(listed.find((p: { id: string }) => p.id === made.id).shortName).toBe('Serre 2');
+    expect(await tool('update_project', { id: made.id, shortName: 'a/b' })).toContain('INVALID_SHORT_NAME');
+    const link = { ownerType: 'project', ownerId: made.id, label: 'x' };
+    expect(await tool('add_resource', { ...link, url: 'obsidian://open?vault=x&file=y' })).toMatchObject({
+      url: 'obsidian://open?vault=x&file=y',
+    });
+    expect(await tool('add_resource', { ...link, url: 'javascript:alert(1)' })).toContain(
+      'UNKNOWN_LINK_SCHEME',
+    );
   });
 
   it('D-60: deletes a task through MCP, journaled as ai:claude', async () => {

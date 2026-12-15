@@ -1,4 +1,4 @@
-// Spotlight search ranking (F-01 to F-04, dossier de dev §12): exact title > title prefix > word prefix >
+// Spotlight search ranking (F-01 to F-04): exact title > title prefix > word prefix >
 // title contains > groups/domains > description; typo tolerance through trigram similarity on titles.
 
 export const fold = (s: string): string =>
