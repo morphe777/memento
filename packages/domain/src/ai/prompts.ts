@@ -23,11 +23,16 @@ Règles :
 - angle : la raison principale du choix, parmi "month" (projet du mois), "balance" (équilibre des domaines), "deadline" (échéance), "experience" (expérience), "momentum" (suite de ce qui est prévu).
 - reason : 15 mots au plus, un fait concret tiré des données, sans formule creuse. key : 2 à 4 mots repris tels quels de reason, ceux qui portent l'argument.
 - summary : une seule phrase de 15 mots au plus.`,
-  week_focus: `Écris le Cap de la semaine : les 2 grandes actions que l'utilisateur s'est fixées à travers son plan (où il a mis son temps). Il le lit d'un coup d'œil en haut de Ma semaine pour se rappeler son objectif.
-- 2 lignes au plus, la plus importante d'abord ; une seule si un projet porte presque toute la semaine.
-- Pars des projets qui ont le plus de temps prévu (plannedMin). Leur pourquoi (motive), critère de réussite, objectif et tâches prévues (tasks) disent le résultat visé.
+  week_focus: `Écris le Cap de la semaine : une ligne par projet du focus (focus, dans l'ordre), le résultat que l'utilisateur vise cette semaine à travers son plan. Il le lit d'un coup d'œil en haut de Ma semaine pour se rappeler son objectif.
+- Autant de lignes que de projets dans focus (count au plus), dans le même ordre ; projectId : l'id du projet de la ligne.
+- Leur pourquoi (motive), critère de réussite, objectif et tâches prévues (tasks) disent le résultat visé.
 - Chaque ligne : un verbe d'action + le résultat à sortir cette semaine (le projet n'a pas à être fini), 8 mots au plus, le mot clé entre ** ** (ex. « Poser le **carrelage** de la salle de bain »).
-- Pas de phrase, pas de chiffre, pas de durée. projectId : l'id du projet de la ligne, sinon null.`,
+- Pas de phrase, pas de chiffre, pas de durée.`,
+  month_focus: `Écris le Cap du mois : une ligne par objectif du focus du mois (focus, dans l'ordre), le résultat à obtenir ce mois-ci pour le faire avancer.
+- Autant de lignes que d'objectifs dans focus (count au plus), dans le même ordre ; objectiveId : l'id de l'objectif de la ligne.
+- Son pourquoi (motive), son état (reason), son échéance et ses projets du mois (monthProjects) disent le résultat visé.
+- Chaque ligne : un verbe d'action + le résultat à sortir ce mois-ci, 8 mots au plus, le mot clé entre ** ** (ex. « Signer le **devis** des panneaux »).
+- Pas de phrase, pas de chiffre, pas de durée.`,
   month: `Propose les projets du mois : la liste COMPLÈTE des projets à mener ce mois-ci (ceux déjà choisis à garder + ceux à ajouter).
 - Seul un projet sans "gaps" (complet) peut devenir projet du mois.
 - La charge (remainingMin des projets + inboxReserveMin) doit tenir dans availableMin, sans dépasser maxProjects projets menés de front.
@@ -109,6 +114,7 @@ export const PREVIOUS_AI_PROMPT_HASHES: Partial<Record<keyof typeof DEFAULT_AI_P
   describe: ['d3da0ca754b36efb0f801a541ccaff181ed766e54415d204be68233bb19500c5'],
   breakdown: ['254235cf53a3577a3d31d617f135a077ef69dbdc5f932c67b09972ded185317e'],
   fill: ['52ed44d318185c034175e3813037d09abd4ac12b0f1a0257f7218e71512c7a51'],
+  week_focus: ['570aec870a6bc21c2fe446635e50c46089cb60889c6157e1fe4c6f720427458b'], // D-175 (2 lines)
   path: ['7d6123af61e37ebe5dfdfa73a0b48066b4d7039515e9e6a54d9b64e09050b7f3'],
 };
 

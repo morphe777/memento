@@ -776,7 +776,16 @@ export async function buildApp(opts: AppOptions) {
       r.get(
         '/week-plans/:isoWeek/focus',
         { schema: { ...tag('Planification'), params: D.isoWeekParam } },
-        async (req) => ({ focus: D.getWeekFocus(ctx(req), req.params.isoWeek) }),
+        async (req) => ({
+          focus: D.getWeekFocus(ctx(req), req.params.isoWeek),
+          board: D.getWeekFocusBoard(ctx(req), req.params.isoWeek), // D-213
+        }),
+      );
+      // D-213: pin (★) or unpin a project of the week's focus.
+      r.put(
+        '/week-plans/:isoWeek/focus/pins',
+        { schema: { ...tag('Planification'), params: D.isoWeekParam, body: D.focusPinBody } },
+        async (req) => D.pinWeekFocus(ctx(req), req.params.isoWeek, req.body.id, req.body.pinned),
       );
       r.put(
         '/week-plans/:isoWeek/focus',
@@ -804,6 +813,45 @@ export async function buildApp(opts: AppOptions) {
         '/month-plans/:month',
         { schema: { ...tag('Planification'), params: z.object({ month: D.monthKey }) } },
         async (req) => D.getMonthPlanningPage(ctx(req), req.params.month),
+      );
+      // D-213: « Focus du mois » (objectives of the quarter, pins, « Cap du mois »).
+      r.get(
+        '/month-plans/:month/focus',
+        { schema: { ...tag('Planification'), params: z.object({ month: D.monthKey }) } },
+        async (req) => D.getMonthFocusBoard(ctx(req), req.params.month),
+      );
+      r.put(
+        '/month-plans/:month/focus',
+        {
+          schema: { ...tag('Planification'), params: z.object({ month: D.monthKey }), body: D.weekFocusBody },
+        },
+        async (req) => ({ cap: D.setMonthFocus(ctx(req), req.params.month, req.body.items) }),
+      );
+      r.put(
+        '/month-plans/:month/focus/pins',
+        {
+          schema: { ...tag('Planification'), params: z.object({ month: D.monthKey }), body: D.focusPinBody },
+        },
+        async (req) => D.pinMonthFocus(ctx(req), req.params.month, req.body.id, req.body.pinned),
+      );
+      r.post(
+        '/month-plans/:month/focus/refresh',
+        { schema: { ...tag('Planification'), params: z.object({ month: D.monthKey }) } },
+        async (req) => {
+          const c = ctx(req);
+          const s = D.getSettings(c);
+          let llm: D.Llm | null = opts.llm ?? null;
+          if (!llm && D.aiStatus(s, process.env, D.getAiKey(c, s['ai.provider'])).configured)
+            llm = D.makeLlm(s, process.env, D.getAiKey(c, s['ai.provider']));
+          return D.refreshMonthFocus(c, req.params.month, llm);
+        },
+      );
+      // D-213: the number of focus of the week and of the month (1 to 3).
+      r.get('/focus-counts', { schema: { ...tag('Planification') } }, async (req) =>
+        D.getFocusCounts(ctx(req)),
+      );
+      r.put('/focus-counts', { schema: { ...tag('Planification'), body: D.focusCountsBody } }, async (req) =>
+        D.setFocusCounts(ctx(req), req.body),
       );
       r.get(
         '/quarter-plans/:quarter',

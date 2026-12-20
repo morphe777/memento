@@ -5,7 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
 import { AiFillWeekButton, AiProposeButton } from '../components/ai.tsx';
-import { WeekFocusLine } from '../components/cap.tsx';
+import { WeekFocusBlock } from '../components/focus.tsx';
 import { FoldButton, PlanAlerts, PlanTime, useFold } from '../components/plan-parts.tsx';
 import { Breadcrumb } from '../components/shell.tsx';
 import { AgeActions, AgeLabel, ageAccent, openTask } from '../components/tasks.tsx';
@@ -163,13 +163,15 @@ function Plan({ page, tabs }: { page: PlanningPage; tabs: React.ReactNode }) {
             </>
           }
         />
-        <WeekFocusLine week={w} refresh />
       </div>
 
       <WeekTime page={page} onBudget={() => setBudgetOpen(true)} />
-      {/* User request 02/11/2026, like Planifier › Mois: planned mix and alerts side by side, on top. */}
+      {/* D-213: like Planifier › Mois — the focus on the left, planned mix and alerts on the right. */}
       <div className="flex flex-wrap gap-6 items-start">
         <div className="min-w-0" style={{ flex: '3 1 420px' }}>
+          <WeekFocusBlock board={page.focusBoard} past={!!me.data && w < me.data.currentWeek} />
+        </div>
+        <div className="min-w-0 flex flex-col gap-6" style={{ flex: '2 1 300px' }}>
           <Section
             title="Répartition prévue"
             info={
@@ -182,8 +184,6 @@ function Plan({ page, tabs }: { page: PlanningPage; tabs: React.ReactNode }) {
           >
             <DomainBars rows={mixRows} />
           </Section>
-        </div>
-        <div className="min-w-0" style={{ flex: '2 1 300px' }}>
           <PlanAlerts alerts={page.alerts} okWord="valider la semaine" />
         </div>
       </div>

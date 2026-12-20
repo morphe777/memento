@@ -209,6 +209,13 @@ export const projectListQuery = z.object({
 
 /** D-175: « Cap de la semaine » written by hand: 2 lines kept (longer ones cut at 80 characters). */
 export const weekFocusBody = z.object({ items: z.array(z.string().max(200)).max(5) });
+/** D-213: pin (★) or unpin a project (week) or an objective (month) of the focus list. */
+export const focusPinBody = z.object({ id: z.string().min(1).max(100), pinned: z.boolean() });
+/** D-213: the number of focus of the week and of the month. */
+export const focusCountsBody = z.object({
+  week: z.number().int().min(1).max(3).optional(),
+  month: z.number().int().min(1).max(3).optional(),
+});
 
 /** D-54: an experience idea for the reserve (an Inbox task flagged as experience). */
 export const experienceIdea = z.object({

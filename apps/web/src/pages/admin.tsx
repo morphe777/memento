@@ -389,6 +389,8 @@ const TAB_KEYS: Partial<Record<ConfigTab, (keyof Settings)[]>> = {
     'guards.window_weeks',
     'month.max_projects',
     'quarter.max_objectives',
+    'focus.week_count',
+    'focus.month_count',
     'ideas.purge_after_months',
     'report.rhythm_low_pct',
     'report.rhythm_high_pct',
@@ -415,6 +417,7 @@ const TAB_KEYS: Partial<Record<ConfigTab, (keyof Settings)[]>> = {
     'ai.prompt.week',
     'ai.prompt.fill_week',
     'ai.prompt.week_focus',
+    'ai.prompt.month_focus',
     'ai.prompt.month',
     'ai.prompt.quarter',
     'ai.prompt.describe',
@@ -729,6 +732,30 @@ function SettingsForm({ tab, settings }: { tab: ConfigTab; settings: Settings })
                 }
               >
                 {num('engine.consider_also_count', { min: 0, max: 20 })}
+              </Field>
+            </div>
+          </Block>
+          <Block
+            id="cfg-focus"
+            title="Focus"
+            info={
+              <>
+                <span className="tip-p">
+                  <b>Le nombre de focus</b> : les premiers projets de la semaine (par temps prévu) ou
+                  objectifs du mois (par urgence), mis en avant avec leur ligne de cap.
+                </span>
+                <span className="tip-p">
+                  Une étoile ★ fait passer un élément n°1 sans augmenter ce nombre.
+                </span>
+              </>
+            }
+          >
+            <div className="cfg-grid cfg-short">
+              <Field label="Focus de la semaine (1 à 3)" info="Planifier › Semaine et Ma semaine.">
+                {num('focus.week_count', { min: 1, max: 3 })}
+              </Field>
+              <Field label="Focus du mois (1 à 3)" info="Planifier › Mois.">
+                {num('focus.month_count', { min: 1, max: 3 })}
               </Field>
             </div>
           </Block>
@@ -1626,7 +1653,12 @@ const AI_PROMPTS = [
   [
     'ai.prompt.week_focus',
     'Prompt Cap de la semaine',
-    'Les 2 grandes actions de la semaine, écrites le lundi matin (et par ↻ dans Planifier › Semaine) d’après le temps prévu par projet.',
+    'Une ligne par focus de la semaine, écrite le lundi matin, quand le focus change, ou par ↻.',
+  ],
+  [
+    'ai.prompt.month_focus',
+    'Prompt Cap du mois',
+    'Une ligne par focus du mois (objectifs), écrite quand le focus change ou par ↻ dans Planifier › Mois.',
   ],
   ['ai.prompt.month', 'Prompt Mois', 'Comment choisir les projets du mois.'],
   ['ai.prompt.quarter', 'Prompt Trimestre', 'Comment choisir les objectifs du trimestre.'],

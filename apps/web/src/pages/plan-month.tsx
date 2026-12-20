@@ -4,6 +4,20 @@ import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
 import { AiProposeButton } from '../components/ai.tsx';
+import { MotiveText } from '../components/cap.tsx';
+import {
+  CapBadge,
+  CapPanel,
+  FocusCountPicker,
+  focusCardStyle,
+  OutTag,
+  PinnedTag,
+  PinStar,
+  RankDot,
+  RewriteButton,
+  useAutoCap,
+  useCapWriter,
+} from '../components/focus.tsx';
 import { FoldButton, PlanAlerts, PlanTime, useFold } from '../components/plan-parts.tsx';
 import {
   DomainBars,
@@ -16,10 +30,10 @@ import {
   Section,
   useDomainRows,
 } from '../components/ui.tsx';
-import { ApiError, get, post } from '../lib/api.ts';
+import { ApiError, get, post, put } from '../lib/api.ts';
 import { fmtDate, fmtMin, fmtMonthName } from '../lib/format.ts';
 import { useAction, useDomainLookup, useMe } from '../lib/hooks.ts';
-import type { MonthPlanningPage } from '../lib/types.ts';
+import type { MonthFocusBoard, MonthPlanningPage } from '../lib/types.ts';
 
 type Row = MonthPlanningPage['chosen'][number];
 
@@ -332,60 +346,60 @@ const OBJECTIVES_HELP = (
   </>
 );
 
-/** D-108: the quarter objectives sorted by where they stand, to choose what to focus on. */
+/**
+ * D-108: the quarter objectives sorted by where they stand. D-213: « Focus du mois » — the first N (pinned ones
+ * first) as focus cards with their cap line, the others in compact lines under « Le reste du trimestre ».
+ */
 function QuarterObjectives({ page }: { page: MonthPlanningPage }) {
-  const rows = page.objectives;
-  const first = rows.filter((o) => o.focus === 'critical' || o.focus === 'finish');
-  const wait = rows.filter((o) => o.focus === 'can_wait');
+  const q = useQuery({
+    queryKey: ['month-focus', page.month],
+    queryFn: () => get<MonthFocusBoard>(`/month-plans/${page.month}/focus`),
+  });
+  const board = q.data;
+  const me = useMe();
+  const writer = useCapWriter('month', page.month);
+  const focus = board?.entries.filter((e) => e.isFocus) ?? [];
+  const empty = { cap: null, toWrite: false, entries: [] };
+  useAutoCap(writer, board ?? empty, focus.map((e) => e.id).join(','), page.isPast);
+  const pin = useAction((v: { id: string; pinned: boolean }) =>
+    put(`/month-plans/${page.month}/focus/pins`, v),
+  );
+  const [editing, setEditing] = useState(false);
+  const canWrite = me.data?.canWrite !== false;
+  const rest = board?.entries.filter((e) => !e.isFocus) ?? [];
+  const done = page.objectives.filter((o) => o.focus === 'done');
   return (
-    <Section title="Objectifs du trimestre" info={OBJECTIVES_HELP}>
-      {rows.length === 0 && (
+    <Section
+      title="Objectifs du trimestre · Focus du mois"
+      info={OBJECTIVES_HELP}
+      aside={
+        board && (
+          <span className="flex items-center gap-2 flex-wrap">
+            {focus.length > 0 && <CapBadge cap={board.cap} writing={writer.isPending} month />}
+            <FocusCountPicker scope="month" value={board.count} />
+            <RewriteButton writer={writer} label="Réécrire le cap du mois d’après le focus" />
+          </span>
+        )
+      }
+    >
+      {page.objectives.length === 0 && (
         <span className="text-[14px]" style={{ color: 'var(--text-faint)' }}>
           Aucun objectif sur ce trimestre.
         </span>
       )}
-      {(first.length > 0 || wait.length > 0) && (
-        <div
-          className="text-[13px] flex flex-col gap-0.5"
-          style={{
-            color: 'var(--text-muted)',
-            background: 'var(--surface-2)',
-            borderRadius: 10,
-            padding: '8px 12px',
-          }}
-        >
-          {first.length > 0 && (
-            <span>
-              <b style={{ color: 'var(--text)' }}>D'abord :</b> {first.map((o) => o.title).join(', ')}
-            </span>
-          )}
-          {wait.length > 0 && (
-            <span>
-              <b style={{ color: 'var(--text)' }}>Peut attendre :</b> {wait.map((o) => o.title).join(', ')}
-            </span>
-          )}
-        </div>
+      {focus.length > 0 && (
+        <p className="m-0 text-[13px]" style={{ color: 'var(--text-faint)' }}>
+          Ordre d’urgence de Memento ; une étoile ★ fait passer un objectif n°1. Si tu ne peux pas tout faire
+          : prends dans l’ordre.
+        </p>
       )}
-      {rows.map((o) => {
+      {focus.map((o) => {
         const f = FOCUS[o.focus];
         return (
-          <div key={o.id} className="flex flex-col gap-1.5">
+          <div key={o.id} className="flex flex-col gap-1.5" style={focusCardStyle(o.pinned)}>
             <div className="flex items-center gap-2 flex-wrap">
-              <span
-                className="text-[11px] font-semibold flex-none"
-                style={{
-                  color: f.color,
-                  background: f.bg,
-                  border:
-                    f.bg === 'transparent'
-                      ? `1px solid ${o.focus === 'on_track' ? 'var(--primary)' : 'var(--btn-border)'}`
-                      : 0,
-                  borderRadius: 999,
-                  padding: '1px 8px',
-                }}
-              >
-                {f.label}
-              </span>
+              <RankDot n={o.rank} pinned={o.pinned} />
+              <FocusTag focus={o.focus} />
               <Link
                 to="/objectifs/$id"
                 params={{ id: o.id }}
@@ -393,6 +407,7 @@ function QuarterObjectives({ page }: { page: MonthPlanningPage }) {
               >
                 {o.title}
               </Link>
+              {o.pinned && <PinnedTag />}
               <span
                 className="mono text-[12px] flex-none"
                 style={{ color: 'var(--text-faint)' }}
@@ -401,44 +416,128 @@ function QuarterObjectives({ page }: { page: MonthPlanningPage }) {
                 {'●'.repeat(o.criticality)}
                 {'○'.repeat(3 - o.criticality)} · {fmtDate(o.deadline)}
               </span>
+              <PinStar
+                pinned={o.pinned}
+                disabled={pin.isPending}
+                onClick={() => pin.mutate({ id: o.id, pinned: !o.pinned })}
+              />
             </div>
-            <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              className="text-left border-0 bg-transparent p-0 text-[14px]"
+              style={{ color: 'var(--text-2)', cursor: canWrite ? 'pointer' : 'default', paddingLeft: 30 }}
+              onClick={() => canWrite && setEditing(true)}
+              title={canWrite ? 'Modifier le cap du mois' : undefined}
+            >
+              {o.capLine ? (
+                <MotiveText text={o.capLine} />
+              ) : (
+                <span style={{ color: 'var(--text-faint)' }}>Cap du mois à écrire</span>
+              )}
+            </button>
+            <div className="flex items-center gap-2.5" style={{ paddingLeft: 30 }}>
               <div className="track flex-1" style={{ height: 6 }}>
-                <div
-                  style={{
-                    height: 6,
-                    width: `${o.workPct}%`,
-                    background: f.bar,
-                  }}
-                />
+                <div style={{ height: 6, width: `${o.workPct}%`, background: f.bar }} />
               </div>
               <span className="mono text-[12px] flex-none" style={{ color: 'var(--text-muted)' }}>
                 {o.workPct} % · {o.pathDone}/{o.pathTotal} projet{o.pathTotal > 1 ? 's' : ''}
               </span>
             </div>
-            <span
-              className="text-[12px]"
-              style={{
-                color:
-                  o.focus === 'critical'
-                    ? 'var(--status-red)'
-                    : o.focus === 'at_risk'
-                      ? 'var(--late-text)'
-                      : 'var(--text-muted)',
-              }}
-            >
-              {o.reason}
-              {o.monthProjects > 0 &&
-                ` · ${o.monthProjects} projet${o.monthProjects > 1 ? 's' : ''} ce mois-ci`}
-              {!o.covered && o.readyProjects > 0
-                ? ` · ${o.readyProjects} prêt${o.readyProjects > 1 ? 's' : ''} à choisir`
-                : ''}
-              {o.unestimated > 0 && ` · ${o.unestimated} tâche${o.unestimated > 1 ? 's' : ''} sans durée`}
-            </span>
+            <ObjectiveHint o={o} />
           </div>
         );
       })}
+      {(rest.length > 0 || done.length > 0) && (
+        <div className="label-caps text-[11px]" style={{ color: 'var(--text-faint)', marginTop: 4 }}>
+          Le reste du trimestre · ☆ pour épingler
+        </div>
+      )}
+      {[...rest, ...done.map((o) => ({ ...o, rank: 0, isFocus: false, pinned: false, out: false }))].map(
+        (o) => (
+          <div
+            key={o.id}
+            className="flex items-center gap-2 flex-wrap text-[14px]"
+            style={{ padding: '0 4px' }}
+          >
+            {o.focus === 'done' ? (
+              <span style={{ width: 17 }} className="flex-none" />
+            ) : (
+              <PinStar
+                pinned={false}
+                disabled={pin.isPending}
+                onClick={() => pin.mutate({ id: o.id, pinned: true })}
+              />
+            )}
+            <FocusTag focus={o.focus} />
+            <Link to="/objectifs/$id" params={{ id: o.id }} className="flex-1 min-w-0 truncate">
+              {o.title}
+            </Link>
+            {o.out && <OutTag />}
+            <span className="mono text-[12px] flex-none" style={{ color: 'var(--text-faint)' }}>
+              {'●'.repeat(o.criticality)}
+              {'○'.repeat(3 - o.criticality)} · {fmtDate(o.deadline)}
+            </span>
+            <span className="mono text-[12px] flex-none" style={{ color: 'var(--text-muted)', width: 40 }}>
+              {o.workPct} %
+            </span>
+          </div>
+        ),
+      )}
+      {editing && (
+        <CapPanel
+          scope="month"
+          period={page.month}
+          lines={focus.map((o) => o.capLine ?? '')}
+          onClose={() => setEditing(false)}
+        />
+      )}
     </Section>
+  );
+}
+
+function FocusTag({ focus }: { focus: Focus }) {
+  const f = FOCUS[focus];
+  return (
+    <span
+      className="text-[11px] font-semibold flex-none"
+      style={{
+        color: f.color,
+        background: f.bg,
+        border:
+          f.bg === 'transparent'
+            ? `1px solid ${focus === 'on_track' ? 'var(--primary)' : 'var(--btn-border)'}`
+            : 0,
+        borderRadius: 999,
+        padding: '1px 8px',
+      }}
+    >
+      {f.label}
+    </span>
+  );
+}
+
+/** The reason line under an objective (D-108), unchanged. */
+function ObjectiveHint({ o }: { o: MonthPlanningPage['objectives'][number] }) {
+  return (
+    <span
+      className="text-[12px]"
+      style={{
+        paddingLeft: 30,
+        color:
+          o.focus === 'critical'
+            ? 'var(--status-red)'
+            : o.focus === 'at_risk'
+              ? 'var(--late-text)'
+              : 'var(--text-muted)',
+      }}
+    >
+      {o.reason}
+      {o.monthProjects > 0 && ` · ${o.monthProjects} projet${o.monthProjects > 1 ? 's' : ''} ce mois-ci`}
+      {!o.covered && o.readyProjects > 0
+        ? ` · ${o.readyProjects} prêt${o.readyProjects > 1 ? 's' : ''} à choisir`
+        : ''}
+      {o.unestimated > 0 && ` · ${o.unestimated} tâche${o.unestimated > 1 ? 's' : ''} sans durée`}
+    </span>
   );
 }
 

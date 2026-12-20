@@ -71,6 +71,9 @@ const fail = (e: unknown) => ({
 
 const currentWeek = async (call: Call) =>
   ((await call('GET', '/auth/me')) as { currentWeek: string }).currentWeek;
+/** D-213: the current month (Paris), from today as the API gives it. */
+const currentMonth = async (call: Call) =>
+  ((await call('GET', '/auth/me')) as { today: string }).today.slice(0, 7);
 /** A query string, already encoded: `p` leaves it as it is. */
 class Query {
   constructor(readonly text: string) {}
@@ -140,6 +143,9 @@ const PARAMS: Record<string, string> = {
   outcomeTitle: 'Résultat visé, formulé comme un état atteint.',
   ownerId: "Identifiant (uuid) de l'élément qui porte le lien.",
   ownerType: "Sorte d'élément : objective, project, task ou group.",
+  pinned: 'true pour épingler ★ (passe n°1 du focus), false pour désépingler.',
+  weekCount: 'Nombre de focus de la semaine, 1 à 3.',
+  monthCount: 'Nombre de focus du mois, 1 à 3.',
   periodKey: 'Période : AAAA-Wss (semaine), AAAA-MM (mois) ou AAAA-Qn (trimestre).',
   position: 'Position dans la liste (0 = en tête).',
   primaryDomainId: 'Domaine principal (uuid) parmi ceux des groupes.',
@@ -680,19 +686,58 @@ export function buildServer(call: Call, canWrite = true) {
 
   tool(
     'get_week_plan',
-    'Page « Planifier la semaine » : bacs, tâches visibles, pourquoi, budget, alertes. Semaine ISO (ex. 2026-W45), défaut = semaine en cours.',
+    'Page « Planifier la semaine » : bacs, tâches visibles, pourquoi, budget, alertes, et focusBoard (D-213 : projets du plan dans l’ordre du focus, minutes prévues, %, nombre de tâches, épinglé, ligne de cap). Semaine ISO (ex. 2026-W45), défaut = semaine en cours.',
     { isoWeek: S.isoWeek.optional() },
     async (a) => call('GET', p`/week-plans/${a.isoWeek ?? (await currentWeek(call))}`),
   );
   tool(
     'get_week_focus',
-    'Cap de la semaine (D-175) : les 2 grandes actions de la semaine (texte court, mot clé entre **…**), écrites le lundi matin d’après le temps prévu par projet, ou à la main. Null si rien n’est encore écrit.',
+    'Focus et Cap de la semaine (D-175, D-213). focus : le cap, une ligne par focus (texte court, mot clé entre **…**), null si rien n’est écrit. board : les projets du plan (expériences à part), épinglés d’abord puis par temps prévu ; les count premiers sont le focus (focus = true), pinned = épinglé ★, out = sorti du focus ; l’Inbox n’est jamais un focus ; cap.outdated = le focus a changé depuis l’écriture du cap.',
     { isoWeek: S.isoWeek.optional() },
     async (a) => call('GET', p`/week-plans/${a.isoWeek ?? (await currentWeek(call))}/focus`),
   );
   tool(
+    'pin_week_focus',
+    'Épingle (pinned = true) ou désépingle un projet du plan de la semaine dans le Focus (D-213) : un épinglé passe n°1, devant le tri par temps ; autant d’épinglés que le nombre de focus, pas plus. L’épingle tombe en fin de semaine. Renvoie le board.',
+    { isoWeek: S.isoWeek.optional(), projectId: z.string(), pinned: z.boolean() },
+    async (a) =>
+      call('PUT', p`/week-plans/${a.isoWeek ?? (await currentWeek(call))}/focus/pins`, {
+        id: a.projectId,
+        pinned: a.pinned,
+      }),
+  );
+  tool(
+    'get_month_focus',
+    'Focus et Cap du mois (D-213) : les objectifs du trimestre dans l’ordre d’urgence de Memento, épinglés d’abord ; les count premiers sont le focus (isFocus = true), pinned = épinglé ★, out = sorti du focus, capLine = sa ligne de cap. cap.outdated = le focus a changé depuis l’écriture du cap. month = AAAA-MM, défaut = mois en cours.',
+    { month: S.monthKey.optional() },
+    async (a) => call('GET', p`/month-plans/${a.month ?? (await currentMonth(call))}/focus`),
+  );
+  tool(
+    'set_month_focus',
+    'Écrit le Cap du mois (D-213) : une ligne par focus du mois, dans l’ordre, quelques mots chacune (« Signer le **devis** »).',
+    { month: S.monthKey.optional(), items: S.weekFocusBody.shape.items },
+    async (a) =>
+      call('PUT', p`/month-plans/${a.month ?? (await currentMonth(call))}/focus`, { items: a.items }),
+  );
+  tool(
+    'pin_month_focus',
+    'Épingle (pinned = true) ou désépingle un objectif du trimestre dans le Focus du mois (D-213) : passe n°1 devant l’ordre d’urgence ; autant d’épinglés que le nombre de focus, pas plus. L’épingle tombe en fin de mois. Renvoie le board.',
+    { month: S.monthKey.optional(), objectiveId: z.string(), pinned: z.boolean() },
+    async (a) =>
+      call('PUT', p`/month-plans/${a.month ?? (await currentMonth(call))}/focus/pins`, {
+        id: a.objectiveId,
+        pinned: a.pinned,
+      }),
+  );
+  tool(
+    'set_focus_count',
+    'Nombre de focus (D-213), de 1 à 3 (défaut 2) : weekCount pour la semaine, monthCount pour le mois. Renvoie les deux valeurs.',
+    { weekCount: S.focusCountsBody.shape.week, monthCount: S.focusCountsBody.shape.month },
+    (a) => call('PUT', '/focus-counts', { week: a.weekCount, month: a.monthCount }),
+  );
+  tool(
     'set_week_focus',
-    'Écrit le Cap de la semaine (D-175) : 2 lignes au plus, quelques mots chacune (« Poser le **carrelage** »). Remplace celui du lundi.',
+    'Écrit le Cap de la semaine (D-175, D-213) : une ligne par focus, dans l’ordre (le nombre de focus au plus), quelques mots chacune (« Poser le **carrelage** »). Remplace celui du lundi.',
     { isoWeek: S.isoWeek.optional(), items: S.weekFocusBody.shape.items },
     async (a) =>
       call('PUT', p`/week-plans/${a.isoWeek ?? (await currentWeek(call))}/focus`, { items: a.items }),

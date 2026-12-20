@@ -88,7 +88,10 @@ describe('API v1.2', () => {
     const t = createToken(db, 'bot', 'read_write');
     const bot = { authorization: `Bearer ${t.token}` };
     const url = '/api/v1/week-plans/2026-W47/focus';
-    expect((await app.inject({ method: 'GET', url, headers: bot })).json()).toEqual({ focus: null });
+    expect((await app.inject({ method: 'GET', url, headers: bot })).json()).toMatchObject({
+      focus: null,
+      board: { count: 2, entries: [] },
+    }); // D-213: board added
     const put = await app.inject({
       method: 'PUT',
       url,

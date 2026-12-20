@@ -48,5 +48,7 @@ export type PlanPreview = ReturnType<typeof D.previewPlanChanges>;
 export type ExperiencesPage = ReturnType<typeof D.getExperiencesPage>;
 export type Cap = ReturnType<typeof D.getCap>;
 export type WeekFocus = D.WeekFocus; // D-175
+export type WeekFocusBoard = ReturnType<typeof D.getWeekFocusBoard>; // D-213
+export type MonthFocusBoard = ReturnType<typeof D.getMonthFocusBoard>; // D-213
 export type ParsedTask = ReturnType<typeof D.parseTask>;
 export type NaturalKind = D.NaturalKind;

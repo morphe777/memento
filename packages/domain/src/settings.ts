@@ -47,6 +47,8 @@ export const settingsSchema = z.object({
   'inbox.question_days': z.number().int().min(1).max(730),
   'ui.projects_default_view': z.enum(['tree', 'list', 'kanban']),
   'month.max_projects': z.number().int().min(1).max(20),
+  'focus.week_count': z.number().int().min(1).max(3), // D-213
+  'focus.month_count': z.number().int().min(1).max(3), // D-213
   'quarter.max_objectives': z.number().int().min(1).max(20),
   'map.no_meta_position': z.number().int().min(0).max(1000),
   // D-58: AI provider for « Proposer avec l'IA ». Keys stay in environment variables, never here.
@@ -62,6 +64,7 @@ export const settingsSchema = z.object({
   'ai.prompt.fill_week': z.string().trim().min(1).max(8000),
   'ai.prompt.week_focus': z.string().trim().min(1).max(8000),
   'ai.prompt.month': z.string().trim().min(1).max(8000),
+  'ai.prompt.month_focus': z.string().trim().min(1).max(8000),
   'ai.prompt.quarter': z.string().trim().min(1).max(8000),
   'ai.prompt.describe': z.string().trim().min(1).max(8000),
   'ai.prompt.breakdown': z.string().trim().min(1).max(8000),
@@ -133,6 +136,8 @@ export const DEFAULT_SETTINGS: Settings = {
   'inbox.question_days': 60, // D-182: … and this long, questioned (« Toujours utile ? »)
   'ui.projects_default_view': 'tree',
   'month.max_projects': 3, // D-47: alert above this many month projects at once
+  'focus.week_count': 2, // D-213: number of focus of the week (1 to 3)
+  'focus.month_count': 2, // D-213: number of focus of the month (1 to 3)
   'quarter.max_objectives': 3, // D-48: alert above this many objectives in a quarter
   'map.no_meta_position': 0, // D-69: « Sans méta-objectif » lane on top, movable (index among the meta-objectives)
   'ai.provider': 'none', // D-58: off until chosen in Configuration › IA
@@ -146,6 +151,7 @@ export const DEFAULT_SETTINGS: Settings = {
   'ai.prompt.fill_week': DEFAULT_AI_PROMPTS.fill_week, // D-155: « Compléter le budget »
   'ai.prompt.week_focus': DEFAULT_AI_PROMPTS.week_focus, // D-175: « Cap de la semaine »
   'ai.prompt.month': DEFAULT_AI_PROMPTS.month,
+  'ai.prompt.month_focus': DEFAULT_AI_PROMPTS.month_focus, // D-213: « Cap du mois »
   'ai.prompt.quarter': DEFAULT_AI_PROMPTS.quarter,
   'ai.prompt.describe': DEFAULT_AI_PROMPTS.describe, // D-68: « Rédiger avec l'IA »
   'ai.prompt.breakdown': DEFAULT_AI_PROMPTS.breakdown, // D-70: « Découper avec l'IA »

@@ -169,6 +169,21 @@ ce qui y entre et ce qui n'y entre pas. Choisis ensuite les groupes (`GET /group
     source: "ai"|"plain"|"me", at } | null }` : les 2 grandes actions de la semaine (quelques mots, mot clé entre
     `**…**`), écrites le lundi matin d'après le temps prévu par projet. `PUT /week-plans/{semaine}/focus
     { items: [texte, texte] }` les remplace (2 au plus). La réécriture par l'IA (↻) est réservée à l'interface.
+  - **Focus de la semaine** (D-213) : la même route renvoie aussi `board` (et `GET /week-plans/{semaine}` le donne
+    en `focusBoard`) : `entries` = projets du plan (tâches « Semaine », faites ou non, **expériences exclues**),
+    **épinglés d'abord** (ordre d'épinglage) puis par temps prévu ; chacun `plannedMin`, `pct`, `taskCount`,
+    `leftMin`, `leftCount`, `rank`, `focus` (dans les `count` premiers), `pinned` (★), `out` (sorti du focus par
+    une épingle), `capLine`. `inbox` à part : **jamais un focus**. `cap.outdated` = le focus a changé depuis
+    l'écriture du cap ; `toWrite` = pas encore de cap. Le cap a désormais **une ligne par focus** (`count`).
+  - `PUT /week-plans/{semaine}/focus/pins { id: projectId, pinned }` : épingle / désépingle. Autant d'épinglés que
+    le nombre de focus, pas plus (`FOCUS_PINS_FULL`) ; un projet hors du plan : `FOCUS_NOT_LISTED`. L'épingle
+    tombe en fin de semaine (une semaine neuve n'en a aucune).
+  - **Focus du mois** (D-213) : `GET /month-plans/{mois}/focus` → objectifs du trimestre (sauf terminés) dans
+    l'ordre d'urgence de `GET /month-plans/{mois}`, épinglés d'abord ; `isFocus`, `pinned`, `out`, `capLine`,
+    `cap` (Cap du mois, `outdated`). `PUT /month-plans/{mois}/focus { items }` : le Cap du mois à la main.
+    `PUT /month-plans/{mois}/focus/pins { id: objectiveId, pinned }`. Réécriture par l'IA : interface seule.
+  - `GET /focus-counts` → `{ week, month }`, `PUT /focus-counts { week?, month? }` : nombre de focus, 1 à 3
+    (défaut 2).
 - **Vue Plan → mois → semaine** (D-07) : on dessine le plan à long terme dans la Vue Plan (`GET /plan-graph`), puis on
   choisit les projets du mois, puis la semaine. **Les prérequis ne bloquent jamais** le mois ni la semaine : le
   moteur de semaine propose simplement les tâches des projets prérequis d'abord.
@@ -346,13 +361,13 @@ l'utilisateur). Un jeton « lecture » ne voit que les outils de lecture.
 - **Lecture** : `get_context` (vue d'ensemble), `list_domains`, `get_guide` (ce document), `search`, `list_objectives`, `get_objective`,
   `list_projects`, `get_project`, `get_templates`, `get_experiences`, `list_meta_objectives`, `get_meta_objective`,
   `get_plan_graph`, `preview_plan_changes`, `list_tasks`, `list_inbox`, `get_task`, `get_calendar`, `parse_task`,
-  `get_cap`, `get_week_plan`, `get_week_focus`, `list_reports`, `get_report`, `get_daily_recap`, `list_vacations`, `list_changes`, `list_souvenirs`, `get_souvenir`,
+  `get_cap`, `get_week_plan`, `get_week_focus`, `get_month_focus`, `list_reports`, `get_report`, `get_daily_recap`, `list_vacations`, `list_changes`, `list_souvenirs`, `get_souvenir`,
   `search_places`, `list_persons`, `get_living_report`.
 - **Écriture** : `create_objective`, `update_objective`, `create_idea`, `create_project` (projet, tâches et promotion
   en un appel), `update_project`, `duplicate_project`, `duplicate_objective`, `duplicate_task`, `keep_task`, `promote_idea`, `add_experience_idea`,
   `log_experience`, `set_objective_quarter`, `set_project_month`, `complete_project`, `create_meta_objective`,
   `update_meta_objective`, `set_objective_meta`, `add_project_dependency`, `reorder_objectives`, `create_tasks`,
-  `set_week_focus`, `update_task`, `complete_task`, `reorder_tasks`, `log_done_task`, `add_inbox_task`, `propose_week_plan`,
+  `set_week_focus`, `pin_week_focus`, `set_month_focus`, `pin_month_focus`, `set_focus_count`, `update_task`, `complete_task`, `reorder_tasks`, `log_done_task`, `add_inbox_task`, `propose_week_plan`,
   `add_vacation`, `add_resource`, `update_souvenir`.
 - **Suppression ou remplacement** : `set_project_dependencies`, `remove_project_dependency`, `apply_plan_changes`,
   `set_week_plan_items`, `remove_vacation`, `delete_task`, `delete_project`, `delete_objective`, `delete_meta_objective`.

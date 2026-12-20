@@ -121,6 +121,12 @@ export const TOKEN_ROUTES: Readonly<Record<string, TokenAccess>> = {
   'POST /api/v1/week-plans/:isoWeek/validate': 'write',
   'GET /api/v1/week-plans/:isoWeek/focus': 'read', // D-175
   'PUT /api/v1/week-plans/:isoWeek/focus': 'write', // D-175 (the ↻ calls the AI: interface only)
+  'PUT /api/v1/week-plans/:isoWeek/focus/pins': 'write', // D-213
+  'GET /api/v1/month-plans/:month/focus': 'read', // D-213
+  'PUT /api/v1/month-plans/:month/focus': 'write', // D-213 (the ↻ calls the AI: interface only)
+  'PUT /api/v1/month-plans/:month/focus/pins': 'write', // D-213
+  'GET /api/v1/focus-counts': 'read', // D-213
+  'PUT /api/v1/focus-counts': 'write', // D-213
   'GET /api/v1/weeks/:isoWeek/execution': 'read',
 };
 

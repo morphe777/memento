@@ -38,6 +38,7 @@ import { taskDependencies } from './dependencies.ts';
 import { doneBetween, experiencesInMonth } from './done.ts';
 import { serializeProjects } from './projects.ts';
 import { getOrCreatePlan, getPlanRow } from './unplanned.ts';
+import { getWeekFocusBoard } from './week-focus.ts';
 
 const { weekPlan, weekPlanItem, task, project, projectGroup, group, domain, objective, projectDependency } =
   schema;
@@ -242,6 +243,7 @@ export function getPlanningPage(ctx: Ctx, isoWeek: string) {
     experienceMonth: input.experienceMonth,
     experiencesDone: input.experiencesDone,
     items: items.map((i) => ({ taskId: i.taskId, kind: i.kind as Selection, source: i.source })),
+    focusBoard: getWeekFocusBoard(ctx, isoWeek), // D-213
     ...page,
   };
 }
@@ -734,5 +736,6 @@ export function getExecution(ctx: Ctx, isoWeek: string) {
     experiences: { done: experiences, target: s['experience.target'], month: expMonth },
     monthProjects,
     domainMix,
+    focusBoard: getWeekFocusBoard(ctx, isoWeek), // D-213
   };
 }

@@ -2,6 +2,23 @@
 
 Format : une entrée par version publiée (tag `vX.Y.Z`, image `morphe777/memento:X.Y.Z`).
 
+## 2.0.0 — 2026-12
+
+- **Focus de la semaine** (Planifier › Semaine) : les projets du plan triés par temps prévu (expériences à part), les
+  premiers forment le focus (1 à 3, réglable, 2 par défaut) ; une étoile ★ fait passer un projet n°1 sans augmenter ce
+  nombre, et tombe en fin de semaine. L'Inbox n'est jamais un focus. Répartition prévue et Alertes passent à droite.
+- **Ma semaine** : cartes Focus (ligne de cap, reste à faire), Fait et Expériences sur une ligne, tâches du focus en
+  tête de la liste avec leur n°.
+- **Focus du mois** (Planifier › Mois) : les objectifs du trimestre dans l'ordre d'urgence, les premiers en cartes, le
+  reste en lignes compactes ; étoile ★ comme la semaine.
+- **Cap** : une ligne par focus ; « à revoir » dès que le focus change, puis réécrit par l'IA ; ↻ pour forcer. Nouveau
+  **Cap du mois** (prompt dans Configuration › IA).
+- **Configuration › Moteur** : bloc Focus (nombre de focus de la semaine et du mois).
+- **API et MCP** : focus de la semaine (`focusBoard`, `board`) et du mois, épingles, nombre de focus ; outils
+  `pin_week_focus`, `get_month_focus`, `set_month_focus`, `pin_month_focus`, `set_focus_count`.
+- Numérotation : après 1.9, la version suivante est 2.0 ; l'API `/api/v1` ne fait que s'enrichir.
+- Migration : `week_plan.pins`, table `month_focus`.
+
 ## 1.10.1 — 2026-12
 
 - **Ouverture plus rapide** : l'app ne charge que l'écran affiché (les autres pages, la carte, la lecture des photos et le

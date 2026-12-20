@@ -30,6 +30,7 @@ export function exportData(ctx: Ctx) {
       resourceLink: ctx.db.select().from(s.resourceLink).all(),
       weekPlan: ctx.db.select().from(s.weekPlan).all(),
       weekPlanItem: ctx.db.select().from(s.weekPlanItem).all(),
+      monthFocus: ctx.db.select().from(s.monthFocus).all(), // D-213
       report: ctx.db.select().from(s.report).all(),
       setting: ctx.db
         .select()
@@ -76,6 +77,7 @@ const IMPORT_ORDER = [
   ['resourceLink', schema.resourceLink],
   ['weekPlan', schema.weekPlan],
   ['weekPlanItem', schema.weekPlanItem],
+  ['monthFocus', schema.monthFocus],
   ['report', schema.report],
   ['setting', schema.setting],
   ['auditLog', schema.auditLog],
@@ -86,7 +88,7 @@ const IMPORT_ORDER = [
   ['photo', schema.photo],
 ] as const;
 /** Tables added in 1.3 (souvenirs): an older export has none, they are imported empty. */
-const SINCE_1_3 = new Set(['place', 'person', 'souvenir', 'souvenirPerson', 'photo']);
+const SINCE_1_3 = new Set(['place', 'person', 'souvenir', 'souvenirPerson', 'photo', 'monthFocus']); // D-213: monthFocus added later, imported empty too
 
 type ExportFile = { exportedAt?: string; tables: Record<string, unknown> };
 
@@ -222,6 +224,7 @@ const PURGE_TABLES = [
 ] as const;
 const HISTORY_TABLES = [
   ['weekPlan', schema.weekPlan],
+  ['monthFocus', schema.monthFocus], // D-213
   ['report', schema.report],
   ['auditLog', schema.auditLog],
 ] as const;

@@ -247,9 +247,30 @@ export const weekPlan = sqliteTable(
       items: { text: string; projectId: string | null }[];
       source: 'ai' | 'plain' | 'me';
       at: string;
+      /** D-213: the projects of the focus it was written for, in order (out of date once they change). */
+      top?: string[];
     }>(),
+    // D-213: projects pinned in the focus of the week (★), in the order they were pinned.
+    pins: text('pins', { mode: 'json' }).$type<string[]>(),
   },
   (t) => [uniqueIndex('week_plan_week_uq').on(t.isoWeek)],
+);
+
+// D-213: the focus of a month: objectives pinned (★) and the « Cap du mois ». A row only once one is set.
+export const monthFocus = sqliteTable(
+  'month_focus',
+  {
+    ...base,
+    month: text('month').notNull(), // YYYY-MM
+    pins: text('pins', { mode: 'json' }).$type<string[]>(),
+    cap: text('cap', { mode: 'json' }).$type<{
+      items: { text: string; objectiveId: string | null }[];
+      source: 'ai' | 'plain' | 'me';
+      at: string;
+      top?: string[];
+    }>(),
+  },
+  (t) => [uniqueIndex('month_focus_month_uq').on(t.month)],
 );
 
 export const weekPlanItem = sqliteTable(

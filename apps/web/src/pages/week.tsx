@@ -2,10 +2,10 @@
 
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
-import { useState } from 'react';
-import { WeekFocusLine } from '../components/cap.tsx';
+import { Fragment, useState } from 'react';
 import { CaptureSheet } from '../components/capture.tsx';
 import { EnviePanel } from '../components/envie.tsx';
+import { RankDot, WeekCapRewrite, WeekFocusCards } from '../components/focus.tsx';
 import { Breadcrumb, usePageFab } from '../components/shell.tsx';
 import { CaptureSouvenirButton, OnThisDayCard } from '../components/souvenir-home.tsx';
 import { ActualTime, openTask } from '../components/tasks.tsx';
@@ -20,7 +20,6 @@ import {
   ErrorBox,
   ExperienceBadge,
   InfoTip,
-  Kpi,
   Loading,
   PageHeader,
   Panel,
@@ -120,8 +119,41 @@ function useWeekView() {
   return { showDone, setShowDone, showDetail, setShowDetail, sort, setSort };
 }
 
-/** Visible tasks in the chosen order; done tasks stay at the bottom, ties keep the plan order. */
+/**
+ * Visible tasks in the chosen order; done tasks stay at the bottom, ties keep the plan order. D-213: the tasks of
+ * the focus projects come first (by focus rank), each with its rank (`focusN`), then the rest.
+ */
 function useSortedTasks(ex: Execution, view: ReturnType<typeof useWeekView>) {
+  const focusRank = new Map(ex.focusBoard.entries.filter((e) => e.focus).map((e) => [e.projectId, e.rank]));
+  const n = (t: Row) => (t.projectId && !t.isExperience ? (focusRank.get(t.projectId) ?? null) : null);
+  return usePlainSorted(ex, view)
+    .map((t, i) => ({ t, i, f: n(t) }))
+    .sort((a, b) => (a.f ?? 99) - (b.f ?? 99) || a.i - b.i)
+    .map((x) => ({ ...x.t, focusN: x.f }));
+}
+
+/** D-213: « FOCUS » before the first focus task, « LE RESTE » before the first other one after them. */
+function FocusLabel({ list, i }: { list: { focusN: number | null }[]; i: number }) {
+  const cur = list[i]!.focusN;
+  const prev = i ? list[i - 1]!.focusN : undefined;
+  const text =
+    cur !== null && i === 0
+      ? 'Focus'
+      : cur === null && prev !== undefined && prev !== null
+        ? 'Le reste'
+        : null;
+  if (!text) return null;
+  return (
+    <div
+      className="label-caps text-[11px]"
+      style={{ padding: '10px 20px 4px', color: text === 'Focus' ? 'var(--primary)' : 'var(--text-faint)' }}
+    >
+      {text}
+    </div>
+  );
+}
+
+function usePlainSorted(ex: Execution, view: ReturnType<typeof useWeekView>) {
   const dl = useDomainLookup();
   const rank = new Map(dl.domains.map((d, i) => [d.id, i]));
   const key = (t: Row): [number, string] =>
@@ -176,6 +208,7 @@ function AllDone({ ex }: { ex: Execution }) {
 }
 
 function WeekDesktop({ ex }: { ex: Execution }) {
+  const me = useMe();
   const dl = useDomainLookup();
   const toggle = useToggle();
   const [showBonus, setShowBonus] = useState(false); // V-13: always folded by default, state not remembered
@@ -189,50 +222,41 @@ function WeekDesktop({ ex }: { ex: Execution }) {
       <div className="flex flex-col gap-3">
         <div>
           <Breadcrumb items={[{ label: 'Ma semaine' }]} />
-          <PageHeader eyebrow={eyebrow(ex)} title="Ma semaine" />
+          <PageHeader
+            eyebrow={eyebrow(ex)}
+            title={
+              <span className="flex items-center gap-2">
+                Ma semaine
+                {ex.focusBoard.entries.some((e) => e.focus) && <WeekCapRewrite isoWeek={ex.isoWeek} />}
+              </span>
+            }
+          />
         </div>
-        <WeekFocusLine week={ex.isoWeek} />
+        <WeekFocusCards board={ex.focusBoard} past={!!me.data && ex.isoWeek < me.data.currentWeek} />
       </div>
 
-      {/* User request 02/11/2026: Fait and Expériences between Cap and the list (iPhone keeps the list on top). */}
+      {/* D-213: Fait and Expériences on one line under the focus cards (the list stays high on the screen). */}
       <div
-        className="grid gap-4"
-        style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(260px, 100%), 1fr))' }}
+        className="card flex items-center gap-x-6 gap-y-2 flex-wrap"
+        style={{ borderRadius: 12, padding: '10px 16px' }}
       >
-        <Kpi
-          label="Fait"
-          minWidth={0}
-          foot={
-            <>
-              <div className="track" style={{ height: 6, background: 'var(--track)' }}>
-                <div
-                  style={{
-                    height: 6,
-                    width: `${Math.min(100, Math.round((ex.doneMin / Math.max(1, ex.budget.budgetMin)) * 100))}%`,
-                    background: 'var(--text)',
-                    borderRadius: 999,
-                  }}
-                />
-              </div>
-              <DriftLine ex={ex} />
-            </>
-          }
-        >
-          {fmtMin(ex.doneMin)}
-        </Kpi>
-        <Kpi
-          label="Expériences"
-          minWidth={0}
-          foot={
-            <div className="text-[12px] flex justify-between gap-2" style={{ color: 'var(--text-muted)' }}>
-              <span>cible de {fmtMonthName(ex.experiences.month)}</span>
-              <CaptureSouvenirButton className="link-btn text-[12px]" />
-            </div>
-          }
-        >
-          {ex.experiences.done}{' '}
-          <span style={{ color: 'var(--text-faint)', fontSize: 14 }}>/ {ex.experiences.target}</span>
-        </Kpi>
+        <span className="flex items-baseline gap-2 flex-wrap">
+          <span className="label-caps text-[11px]">Fait</span>
+          <span className="mono text-[16px]">{fmtMin(ex.doneMin)}</span>
+          <DriftLine ex={ex} />
+        </span>
+        <span className="flex items-baseline gap-2 flex-wrap">
+          <span className="label-caps text-[11px]">Expériences</span>
+          <span className="mono text-[16px]">
+            {ex.experiences.done}{' '}
+            <span style={{ color: 'var(--text-faint)', fontSize: 13 }}>/ {ex.experiences.target}</span>
+          </span>
+          <span className="text-[12px]" style={{ color: 'var(--text-muted)' }}>
+            cible de {fmtMonthName(ex.experiences.month)}
+          </span>
+        </span>
+        <span className="flex-1" />
+        <CaptureSouvenirButton className="link-btn text-[12px]" />
       </div>
       {/* EX-52: a souvenir of the same day (or week) of a past year, discreetly; nothing when there is none. */}
       <OnThisDayCard />
@@ -259,15 +283,17 @@ function WeekDesktop({ ex }: { ex: Execution }) {
         ) : tasks.length === 0 ? (
           <AllDone ex={ex} />
         ) : (
-          tasks.map((t) => (
-            <WeekRow
-              key={t.taskId}
-              t={t}
-              onToggle={() => toggle.mutate({ id: t.taskId, done: t.done })}
-              color={dl.color(t.domainId)}
-              domainName={dl.name(t.domainId)}
-              detail={view.showDetail}
-            />
+          tasks.map((t, i) => (
+            <Fragment key={t.taskId}>
+              <FocusLabel list={tasks} i={i} />
+              <WeekRow
+                t={t}
+                onToggle={() => toggle.mutate({ id: t.taskId, done: t.done })}
+                color={dl.color(t.domainId)}
+                domainName={dl.name(t.domainId)}
+                detail={view.showDetail}
+              />
+            </Fragment>
           ))
         )}
         <button
@@ -414,13 +440,13 @@ function DriftLine({ ex }: { ex: Execution }) {
   const d = ex.drift;
   if (!d.unplannedCount) return null;
   return (
-    <div
+    <span
       className="text-[12px]"
       style={{ color: 'var(--text-muted)' }}
       title="Tâches faites sans avoir été prévues"
     >
       dont {fmtMin(d.unplannedMin)} hors plan ({d.unplannedCount})
-    </div>
+    </span>
   );
 }
 
@@ -458,7 +484,7 @@ function WeekRow({
   domainName,
   detail,
 }: {
-  t: Row;
+  t: Row & { focusN?: number | null };
   onToggle: () => void;
   color: string;
   domainName: string;
@@ -479,6 +505,11 @@ function WeekRow({
             style={{ color: 'inherit', textDecoration: t.done ? 'line-through' : undefined }}
             onClick={() => openTask(t.taskId)}
           >
+            {t.focusN != null && (
+              <span style={{ marginRight: 8, verticalAlign: '1px' }}>
+                <RankDot n={t.focusN} />
+              </span>
+            )}
             {t.title}
           </button>
           {t.isExperience && <ExperienceBadge />}
@@ -624,6 +655,7 @@ function ReplanPanel({
 const compact = (m: number) => fmtMin(m).replace(/ h ?/, 'h');
 
 function WeekPhone({ ex }: { ex: Execution }) {
+  const me = useMe();
   const dl = useDomainLookup();
   const toggle = useToggle();
   const [showBonus, setShowBonus] = useState(false);
@@ -646,7 +678,9 @@ function WeekPhone({ ex }: { ex: Execution }) {
         <h1 className="m-0 font-bold" style={{ fontSize: 28 }}>
           Ma semaine
         </h1>
-        <WeekFocusLine week={ex.isoWeek} compact />
+      </div>
+      <div style={{ padding: '0 8px' }}>
+        <WeekFocusCards board={ex.focusBoard} past={!!me.data && ex.isoWeek < me.data.currentWeek} />
       </div>
       <div
         className="grid gap-2"
@@ -682,67 +716,76 @@ function WeekPhone({ ex }: { ex: Execution }) {
         </div>
         {(!ex.plan || ex.tasks.length === 0) && <Empty>Pas encore de plan pour cette semaine.</Empty>}
         {ex.tasks.length > 0 && tasks.length === 0 && <AllDone ex={ex} />}
-        {tasks.map((t) => {
+        {tasks.map((t, i) => {
           const color = dl.color(t.domainId);
           return (
-            <div
-              key={t.taskId}
-              className="row-line flex gap-3 items-start"
-              style={{
-                padding: '12px 16px',
-                opacity: t.done ? 0.65 : 1,
-              }}
-            >
-              <TaskCheck
-                done={t.done}
-                color={color}
-                label={t.title}
-                onToggle={() => toggle.mutate({ id: t.taskId, done: t.done })}
-              />
-              <div className="flex-1 min-w-0 flex flex-col gap-[3px]">
-                <span className="text-[15px] font-semibold">
-                  <button
-                    type="button"
-                    className="link-btn"
-                    style={{ color: 'inherit', textDecoration: t.done ? 'line-through' : undefined }}
-                    onClick={() => openTask(t.taskId)}
-                  >
-                    {t.title}
-                  </button>{' '}
-                  {t.unplanned && <UnplannedBadge />}
-                </span>
-                {/* User request 04/11/2026: no room for a column, the project sits under the title. */}
-                {/* D-189: the project opens from here. */}
-                {t.projectId ? (
-                  <Link
-                    to="/projets/$id"
-                    params={{ id: t.projectId }}
-                    className="text-[13px] truncate"
-                    style={{ color: 'var(--text-muted)', padding: '2px 0' }}
-                  >
-                    {t.projectTitle}
-                  </Link>
-                ) : (
-                  <span className="text-[12px] truncate" style={{ color: 'var(--text-faint)' }}>
-                    Inbox
+            <Fragment key={t.taskId}>
+              <FocusLabel list={tasks} i={i} />
+              <div
+                className="row-line flex gap-3 items-start"
+                style={{
+                  padding: '12px 16px',
+                  opacity: t.done ? 0.65 : 1,
+                }}
+              >
+                <TaskCheck
+                  done={t.done}
+                  color={color}
+                  label={t.title}
+                  onToggle={() => toggle.mutate({ id: t.taskId, done: t.done })}
+                />
+                <div className="flex-1 min-w-0 flex flex-col gap-[3px]">
+                  <span className="text-[15px] font-semibold">
+                    {t.focusN != null && (
+                      <span style={{ marginRight: 6, verticalAlign: 'middle' }}>
+                        <RankDot n={t.focusN} />
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      className="link-btn"
+                      style={{ color: 'inherit', textDecoration: t.done ? 'line-through' : undefined }}
+                      onClick={() => openTask(t.taskId)}
+                    >
+                      {t.title}
+                    </button>{' '}
+                    {t.unplanned && <UnplannedBadge />}
                   </span>
-                )}
-                {view.showDetail && (
-                  <span
-                    className="text-[12px] flex flex-wrap gap-1.5 items-center"
-                    style={{ color: 'var(--text-muted)' }}
-                  >
-                    {[dl.name(t.domainId), t.isExperience ? 'Expérience' : t.why].filter(Boolean).join(' · ')}
-                    {t.kind === 'bonus' && <BonusBadge />}
-                  </span>
-                )}
-                {t.done && (
-                  <ActualTime taskId={t.taskId} durationMin={t.durationMin} actualMin={t.actualMin} />
-                )}
+                  {/* User request 04/11/2026: no room for a column, the project sits under the title. */}
+                  {/* D-189: the project opens from here. */}
+                  {t.projectId ? (
+                    <Link
+                      to="/projets/$id"
+                      params={{ id: t.projectId }}
+                      className="text-[13px] truncate"
+                      style={{ color: 'var(--text-muted)', padding: '2px 0' }}
+                    >
+                      {t.projectTitle}
+                    </Link>
+                  ) : (
+                    <span className="text-[12px] truncate" style={{ color: 'var(--text-faint)' }}>
+                      Inbox
+                    </span>
+                  )}
+                  {view.showDetail && (
+                    <span
+                      className="text-[12px] flex flex-wrap gap-1.5 items-center"
+                      style={{ color: 'var(--text-muted)' }}
+                    >
+                      {[dl.name(t.domainId), t.isExperience ? 'Expérience' : t.why]
+                        .filter(Boolean)
+                        .join(' · ')}
+                      {t.kind === 'bonus' && <BonusBadge />}
+                    </span>
+                  )}
+                  {t.done && (
+                    <ActualTime taskId={t.taskId} durationMin={t.durationMin} actualMin={t.actualMin} />
+                  )}
+                </div>
+                <UrgencyTag t={t} small />
+                <Duration min={t.durationMin} small />
               </div>
-              <UrgencyTag t={t} small />
-              <Duration min={t.durationMin} small />
-            </div>
+            </Fragment>
           );
         })}
         <button

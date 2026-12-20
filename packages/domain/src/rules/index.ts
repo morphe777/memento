@@ -2,6 +2,7 @@ export * from './availability.ts';
 export * from './daily.ts';
 export * from './delay.ts';
 export * from './engine.ts';
+export * from './focus.ts';
 export * from './graph.ts';
 export * from './inbox-age.ts';
 export * from './natural.ts';
