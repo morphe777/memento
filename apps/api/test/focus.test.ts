@@ -16,13 +16,13 @@ async function setup() {
 }
 
 describe('D-213 focus API', () => {
-  it('number of focus read and set with a token, 1 to 3', async () => {
+  it('D-219 number of focus read and set with a token, 1 to 20', async () => {
     const { app, bot } = await setup();
     const url = '/api/v1/focus-counts';
     expect((await app.inject({ method: 'GET', url, headers: bot })).json()).toEqual({ week: 2, month: 2 });
-    const put = await app.inject({ method: 'PUT', url, headers: bot, payload: { week: 3 } });
-    expect(put.json()).toEqual({ week: 3, month: 2 });
-    expect((await app.inject({ method: 'PUT', url, headers: bot, payload: { month: 4 } })).statusCode).toBe(
+    const put = await app.inject({ method: 'PUT', url, headers: bot, payload: { week: 6 } });
+    expect(put.json()).toEqual({ week: 6, month: 2 });
+    expect((await app.inject({ method: 'PUT', url, headers: bot, payload: { month: 21 } })).statusCode).toBe(
       400,
     );
   });

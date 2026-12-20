@@ -73,36 +73,6 @@ export function CapBadge({ cap, writing, month }: { cap: Cap; writing: boolean; 
   );
 }
 
-/** D-213: the number of focus, 1 to 3 (Configuration › Général too). */
-export function FocusCountPicker({ scope, value }: { scope: 'week' | 'month'; value: number }) {
-  const me = useMe();
-  const set = useAction((n: number) => put('/focus-counts', { [scope]: n }));
-  return (
-    <span className="flex items-center gap-1 text-[12px] flex-none" style={{ color: 'var(--text-muted)' }}>
-      Focus
-      {[1, 2, 3].map((n) => (
-        <button
-          key={n}
-          type="button"
-          className="btn btn-sm"
-          aria-pressed={n === value}
-          disabled={me.data?.canWrite === false || set.isPending}
-          onClick={() => n !== value && set.mutate(n)}
-          style={{
-            minWidth: 26,
-            padding: '0 6px',
-            ...(n === value
-              ? { background: 'var(--primary)', color: 'var(--primary-text)', borderColor: 'var(--primary)' }
-              : {}),
-          }}
-        >
-          {n}
-        </button>
-      ))}
-    </span>
-  );
-}
-
 export function RewriteButton({ writer, label }: { writer: ReturnType<typeof useCapWriter>; label: string }) {
   const me = useMe();
   if (me.data?.canWrite === false) return null;
@@ -259,8 +229,9 @@ const WEEK_HELP = (
       expériences sont suivies à part.
     </span>
     <span className="tip-p">
-      Les premiers forment le focus, leur nombre se règle de 1 à 3. <b>Une étoile ★</b> fait passer un projet
-      n°1 sans augmenter ce nombre ; elle tombe en fin de semaine.
+      Les premiers forment le focus, leur nombre se règle dans <u>Configuration › Moteur</u>.{' '}
+      <b>Une étoile ★</b>
+      fait passer un projet n°1 sans augmenter ce nombre ; elle tombe en fin de semaine.
     </span>
     <span className="tip-p">
       Le cap s’écrit d’après le focus et se réécrit quand le focus change. L’Inbox n’est jamais un focus.
@@ -290,7 +261,6 @@ export function WeekFocusBlock({ board, past }: { board: WeekFocusBoard; past: b
         </h2>
         {focus.length > 0 && <CapBadge cap={board.cap} writing={writer.isPending} />}
         <span className="flex-1" />
-        <FocusCountPicker scope="week" value={board.count} />
         <RewriteButton writer={writer} label="Réécrire le cap d’après le focus" />
       </div>
       <p className="m-0 text-[13px]" style={{ color: 'var(--text-faint)' }}>
@@ -452,13 +422,21 @@ export function WeekFocusCards({ board, past }: { board: WeekFocusBoard; past: b
               {e.title}
             </span>
           </span>
-          <span className="font-medium text-[15px]" style={{ color: 'var(--text)' }}>
+          {/* User request 20/12/2026: the tasks of the week of this focus are all done — title struck, greyed. */}
+          <span
+            className="font-medium text-[15px]"
+            style={
+              e.leftCount
+                ? { color: 'var(--text)' }
+                : { color: 'var(--text)', opacity: 0.5, textDecoration: 'line-through' }
+            }
+          >
             <MotiveText text={e.capLine ?? e.title} />
           </span>
-          <span className="text-[12px]" style={{ color: 'var(--text-faint)' }}>
+          <span className="text-[12px]" style={{ color: e.leftCount ? 'var(--text-faint)' : 'var(--ok)' }}>
             {e.leftCount
               ? `Reste ${fmtMin(e.leftMin)} · ${e.leftCount} tâche${e.leftCount > 1 ? 's' : ''} cette semaine`
-              : 'Tout est fait cette semaine'}
+              : '✓ Tâches de la semaine faites'}
           </span>
         </button>
       ))}

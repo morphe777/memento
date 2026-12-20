@@ -3,9 +3,9 @@
 // own order (planned time for the week, urgency for the month); the first N are the focus, the others « le reste ».
 import { DomainError } from '../errors.ts';
 
-/** D-213: the number of focus, a setting of 1 to 3 (2 by default), one for the week, one for the month. */
+/** D-213, D-219: the number of focus, a setting of Configuration (2 by default), one for the week, one for the month. */
 export const FOCUS_COUNT_MIN = 1;
-export const FOCUS_COUNT_MAX = 3;
+export const FOCUS_COUNT_MAX = 20;
 
 export type Ranked<T> = {
   item: T;

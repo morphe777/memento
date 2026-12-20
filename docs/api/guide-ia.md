@@ -182,8 +182,8 @@ ce qui y entre et ce qui n'y entre pas. Choisis ensuite les groupes (`GET /group
     l'ordre d'urgence de `GET /month-plans/{mois}`, épinglés d'abord ; `isFocus`, `pinned`, `out`, `capLine`,
     `cap` (Cap du mois, `outdated`). `PUT /month-plans/{mois}/focus { items }` : le Cap du mois à la main.
     `PUT /month-plans/{mois}/focus/pins { id: objectiveId, pinned }`. Réécriture par l'IA : interface seule.
-  - `GET /focus-counts` → `{ week, month }`, `PUT /focus-counts { week?, month? }` : nombre de focus, 1 à 3
-    (défaut 2).
+  - `GET /focus-counts` → `{ week, month }`, `PUT /focus-counts { week?, month? }` : nombre de focus, 1 à 20
+    (défaut 2 ; l'interface le règle dans Configuration › Moteur).
 - **Vue Plan → mois → semaine** (D-07) : on dessine le plan à long terme dans la Vue Plan (`GET /plan-graph`), puis on
   choisit les projets du mois, puis la semaine. **Les prérequis ne bloquent jamais** le mois ni la semaine : le
   moteur de semaine propose simplement les tâches des projets prérequis d'abord.

@@ -2,6 +2,13 @@
 
 Format : une entrée par version publiée (tag `vX.Y.Z`, image `morphe777/memento:X.Y.Z`).
 
+## 2.0.1 — 2026-12
+
+- **Ma semaine** : une carte Focus dont toutes les tâches de la semaine sont faites a son titre rayé et grisé, avec
+  « ✓ Tâches de la semaine faites » (le projet n'est pas clos). La barre du Fait (fait ÷ budget) revient.
+- **Nombre de focus** : réglé seulement dans Configuration › Moteur, de 1 à 20 ; le sélecteur des pages est retiré
+  (D-219). API et MCP : `focus-counts` et `set_focus_count` acceptent 1 à 20.
+
 ## 2.0.0 — 2026-12
 
 - **Focus de la semaine** (Planifier › Semaine) : les projets du plan triés par temps prévu (expériences à part), les

@@ -8,7 +8,6 @@ import { MotiveText } from '../components/cap.tsx';
 import {
   CapBadge,
   CapPanel,
-  FocusCountPicker,
   focusCardStyle,
   OutTag,
   PinnedTag,
@@ -376,7 +375,6 @@ function QuarterObjectives({ page }: { page: MonthPlanningPage }) {
         board && (
           <span className="flex items-center gap-2 flex-wrap">
             {focus.length > 0 && <CapBadge cap={board.cap} writing={writer.isPending} month />}
-            <FocusCountPicker scope="month" value={board.count} />
             <RewriteButton writer={writer} label="Réécrire le cap du mois d’après le focus" />
           </span>
         )

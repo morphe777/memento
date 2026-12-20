@@ -144,8 +144,8 @@ const PARAMS: Record<string, string> = {
   ownerId: "Identifiant (uuid) de l'élément qui porte le lien.",
   ownerType: "Sorte d'élément : objective, project, task ou group.",
   pinned: 'true pour épingler ★ (passe n°1 du focus), false pour désépingler.',
-  weekCount: 'Nombre de focus de la semaine, 1 à 3.',
-  monthCount: 'Nombre de focus du mois, 1 à 3.',
+  weekCount: 'Nombre de focus de la semaine, 1 à 20.',
+  monthCount: 'Nombre de focus du mois, 1 à 20.',
   periodKey: 'Période : AAAA-Wss (semaine), AAAA-MM (mois) ou AAAA-Qn (trimestre).',
   position: 'Position dans la liste (0 = en tête).',
   primaryDomainId: 'Domaine principal (uuid) parmi ceux des groupes.',
@@ -731,7 +731,7 @@ export function buildServer(call: Call, canWrite = true) {
   );
   tool(
     'set_focus_count',
-    'Nombre de focus (D-213), de 1 à 3 (défaut 2) : weekCount pour la semaine, monthCount pour le mois. Renvoie les deux valeurs.',
+    'Nombre de focus (D-213, D-219), de 1 à 20 (défaut 2), réglé aussi dans Configuration › Moteur : weekCount pour la semaine, monthCount pour le mois. Renvoie les deux valeurs.',
     { weekCount: S.focusCountsBody.shape.week, monthCount: S.focusCountsBody.shape.month },
     (a) => call('PUT', '/focus-counts', { week: a.weekCount, month: a.monthCount }),
   );

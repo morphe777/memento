@@ -243,6 +243,22 @@ function WeekDesktop({ ex }: { ex: Execution }) {
         <span className="flex items-baseline gap-2 flex-wrap">
           <span className="label-caps text-[11px]">Fait</span>
           <span className="mono text-[16px]">{fmtMin(ex.doneMin)}</span>
+          {/* The bar of « Fait » (done ÷ budget), kept from the former card. */}
+          <span
+            className="track inline-block"
+            style={{ height: 6, width: 120, background: 'var(--track)', alignSelf: 'center' }}
+            title={`${fmtMin(ex.doneMin)} sur ${fmtMin(ex.budget.budgetMin)} de budget`}
+          >
+            <span
+              className="block"
+              style={{
+                height: 6,
+                width: `${Math.min(100, Math.round((ex.doneMin / Math.max(1, ex.budget.budgetMin)) * 100))}%`,
+                background: 'var(--text)',
+                borderRadius: 999,
+              }}
+            />
+          </span>
           <DriftLine ex={ex} />
         </span>
         <span className="flex items-baseline gap-2 flex-wrap">

@@ -134,7 +134,7 @@ describe('D-213 Focus de la semaine', () => {
     expect(() => pinWeekFocus(ctx, W, garden.id, true)).not.toThrow(); // already pinned: kept
   });
 
-  it('the number of focus: 1 to 3, one line of cap per focus; written by hand, lines go by rank', async () => {
+  it('D-219 the number of focus (1 to 20), one line of cap per focus; written by hand, lines go by rank', async () => {
     const { ctx } = week();
     setFocusCounts(ctx, { week: 3 });
     const r = await refreshWeekFocus(ctx, W, null);
@@ -146,7 +146,10 @@ describe('D-213 Focus de la semaine', () => {
       'Boucler la compta',
       'Tailler',
     ]);
-    expect(() => setFocusCounts(ctx, { week: 4 })).toThrow();
+    // D-219: the number is set in Configuration, 1 to 20 (no limit at 3).
+    expect(setFocusCounts(ctx, { week: 5 }).week).toBe(5);
+    expect(() => setFocusCounts(ctx, { week: 0 })).toThrow();
+    expect(() => setFocusCounts(ctx, { week: 21 })).toThrow();
   });
 
   it('a pin falls at the end of the week: the next week starts without', () => {

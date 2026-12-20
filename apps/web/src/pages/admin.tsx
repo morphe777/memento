@@ -751,11 +751,11 @@ function SettingsForm({ tab, settings }: { tab: ConfigTab; settings: Settings })
             }
           >
             <div className="cfg-grid cfg-short">
-              <Field label="Focus de la semaine (1 à 3)" info="Planifier › Semaine et Ma semaine.">
-                {num('focus.week_count', { min: 1, max: 3 })}
+              <Field label="Focus de la semaine" info="Planifier › Semaine et Ma semaine.">
+                {num('focus.week_count', { min: 1, max: 20 })}
               </Field>
-              <Field label="Focus du mois (1 à 3)" info="Planifier › Mois.">
-                {num('focus.month_count', { min: 1, max: 3 })}
+              <Field label="Focus du mois" info="Planifier › Mois.">
+                {num('focus.month_count', { min: 1, max: 20 })}
               </Field>
             </div>
           </Block>
