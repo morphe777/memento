@@ -1,11 +1,15 @@
 // Task views « Tableau » and « Kanban » (decision D-33): open tasks of live projects and the Inbox,
 // plus the tasks done since Monday, each with its column, project and colour domain.
-import { type Ctx, ctxNow } from '../context.ts';
+import { eq, schema } from '@memento/db';
+import { audit, type Ctx, ctxNow, ctxNowIso, tx } from '../context.ts';
+import { DomainError } from '../errors.ts';
 import { taskBucket } from '../rules/tasks.ts';
 import { currentWeek, parisDate, weekMonday } from '../time.ts';
 import { getPlanRow, planItemsOf, planTasks, setWeekItems } from './planning.ts';
 import { getProjectRow, serializeProjects } from './projects.ts';
-import { getTask, listTasks } from './tasks.ts';
+import { getTask, getTaskRow, listTasks } from './tasks.ts';
+
+const { task } = schema;
 
 const LIVE = new Set(['ready', 'active', 'paused']);
 
@@ -57,4 +61,31 @@ export function setTaskInCurrentWeek(
     );
   }
   return getTask(ctx, taskId);
+}
+
+/**
+ * D-220: « Aujourd'hui » on Ma semaine. Only a task to do of « Semaine » this week. The day itself is kept: the next
+ * day (Paris) the task is back to its place, with nothing to reset and nothing counted as postponed.
+ */
+export function setTaskToday(ctx: Ctx, taskId: string, today: boolean) {
+  return tx(ctx, () => {
+    const before = getTaskRow(ctx, taskId); // 404 if unknown
+    const now = ctxNow(ctx);
+    if (today) {
+      const plan = getPlanRow(ctx, currentWeek(now));
+      const inWeek = plan && planItemsOf(ctx, plan.id).some((x) => x.taskId === taskId && x.kind === 'week');
+      if (!inWeek || before.status !== 'todo')
+        throw new DomainError(
+          'NOT_IN_WEEK',
+          "Seule une tâche à faire de la semaine en cours peut être choisie pour aujourd'hui.",
+        );
+    }
+    ctx.db
+      .update(task)
+      .set({ todayOn: today ? parisDate(now) : null, updatedAt: ctxNowIso(ctx) })
+      .where(eq(task.id, taskId))
+      .run();
+    audit(ctx, 'task', taskId, today ? 'today' : 'untoday', before, getTaskRow(ctx, taskId));
+    return getTask(ctx, taskId);
+  });
 }

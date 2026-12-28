@@ -120,36 +120,88 @@ function useWeekView() {
 }
 
 /**
- * Visible tasks in the chosen order; done tasks stay at the bottom, ties keep the plan order. D-213: the tasks of
- * the focus projects come first (by focus rank), each with its rank (`focusN`), then the rest.
+ * Visible tasks in the chosen order; done tasks stay at the bottom, ties keep the plan order. D-220: the tasks chosen
+ * for today come first; D-213: then those of the focus projects (by focus rank, `focusN`), then the rest.
  */
 function useSortedTasks(ex: Execution, view: ReturnType<typeof useWeekView>) {
   const focusRank = new Map(ex.focusBoard.entries.filter((e) => e.focus).map((e) => [e.projectId, e.rank]));
   const n = (t: Row) => (t.projectId && !t.isExperience ? (focusRank.get(t.projectId) ?? null) : null);
   return usePlainSorted(ex, view)
     .map((t, i) => ({ t, i, f: n(t) }))
-    .sort((a, b) => (a.f ?? 99) - (b.f ?? 99) || a.i - b.i)
+    .sort((a, b) => Number(b.t.today) - Number(a.t.today) || (a.f ?? 99) - (b.f ?? 99) || a.i - b.i)
     .map((x) => ({ ...x.t, focusN: x.f }));
 }
 
-/** D-213: « FOCUS » before the first focus task, « LE RESTE » before the first other one after them. */
-function FocusLabel({ list, i }: { list: { focusN: number | null }[]; i: number }) {
-  const cur = list[i]!.focusN;
-  const prev = i ? list[i - 1]!.focusN : undefined;
-  const text =
-    cur !== null && i === 0
-      ? 'Focus'
-      : cur === null && prev !== undefined && prev !== null
-        ? 'Le reste'
-        : null;
-  if (!text) return null;
+type Placed = Row & { focusN: number | null };
+const sectionOf = (t: Placed) => (t.today ? 'today' : t.focusN !== null ? 'focus' : 'rest');
+
+/**
+ * « AUJOURD'HUI » (D-220, with what is left of it), « FOCUS » (D-213) and « LE RESTE », each before its first task;
+ * no label when everything is « le reste ».
+ */
+function SectionLabel({ list, i }: { list: Placed[]; i: number }) {
+  const section = sectionOf(list[i]!);
+  if (i ? section === sectionOf(list[i - 1]!) : section === 'rest') return null;
+  const left = list.filter((t) => t.today && !t.done);
+  const text = {
+    today: [
+      "Aujourd'hui",
+      ...(left.length
+        ? [
+            `${left.length} tâche${left.length > 1 ? 's' : ''}`,
+            fmtMin(left.reduce((sum, t) => sum + (t.durationMin ?? 0), 0)),
+          ]
+        : []),
+    ].join(' · '),
+    focus: 'Focus',
+    rest: 'Le reste',
+  }[section];
+  const color = { today: 'var(--text)', focus: 'var(--primary)', rest: 'var(--text-faint)' }[section];
   return (
-    <div
-      className="label-caps text-[11px]"
-      style={{ padding: '10px 20px 4px', color: text === 'Focus' ? 'var(--primary)' : 'var(--text-faint)' }}
-    >
+    <div className="label-caps text-[11px]" style={{ padding: '10px 20px 4px', color }}>
       {text}
     </div>
+  );
+}
+
+/** D-220: ☀ — puts a task of the week in « Aujourd'hui », or back to its place. A done task keeps the room only. */
+function TodayButton({ t }: { t: Row }) {
+  const me = useMe();
+  const run = useAction(() => put(`/tasks/${t.taskId}/today`, { today: !t.today }));
+  if (t.done) return <span className="flex-none" style={{ width: 28 }} />;
+  const label = t.today ? "Retirer d'aujourd'hui" : "Faire aujourd'hui";
+  return (
+    <button
+      type="button"
+      className="border-0 bg-transparent cursor-pointer flex-none inline-flex items-center justify-center"
+      // 44 px to touch, 28 px in the row.
+      style={{
+        width: 44,
+        height: 44,
+        margin: '-10px -8px',
+        color: t.today ? 'var(--warn)' : 'var(--text-faint)',
+      }}
+      disabled={run.isPending || me.data?.canWrite === false}
+      aria-pressed={t.today}
+      aria-label={label}
+      title={label}
+      onClick={() => run.mutate(undefined)}
+    >
+      <svg
+        aria-hidden="true"
+        width="18"
+        height="18"
+        viewBox="0 0 18 18"
+        stroke="currentColor"
+        strokeWidth="1.5"
+      >
+        <circle cx="9" cy="9" r="3.4" fill={t.today ? 'currentColor' : 'none'} />
+        <path
+          d="M9 1.2v2M9 14.8v2M1.2 9h2M14.8 9h2M3.5 3.5l1.4 1.4M13.1 13.1l1.4 1.4M3.5 14.5l1.4-1.4M13.1 4.9l1.4-1.4"
+          strokeLinecap="round"
+        />
+      </svg>
+    </button>
   );
 }
 
@@ -216,6 +268,7 @@ function WeekDesktop({ ex }: { ex: Execution }) {
   const [unplannedOpen, setUnplannedOpen] = useState(false);
   const view = useWeekView();
   const tasks = useSortedTasks(ex, view);
+  const current = ex.isoWeek === me.data?.currentWeek; // D-220
   const mixRows = useDomainRows(ex.domainMix);
   return (
     <div className="flex flex-col gap-6">
@@ -301,13 +354,14 @@ function WeekDesktop({ ex }: { ex: Execution }) {
         ) : (
           tasks.map((t, i) => (
             <Fragment key={t.taskId}>
-              <FocusLabel list={tasks} i={i} />
+              <SectionLabel list={tasks} i={i} />
               <WeekRow
                 t={t}
                 onToggle={() => toggle.mutate({ id: t.taskId, done: t.done })}
                 color={dl.color(t.domainId)}
                 domainName={dl.name(t.domainId)}
                 detail={view.showDetail}
+                choosable={current}
               />
             </Fragment>
           ))
@@ -378,6 +432,7 @@ function WeekDesktop({ ex }: { ex: Execution }) {
                     Fait
                   </button>
                 </span>
+                {current && <span className="flex-none" style={{ width: 28 }} />}
               </div>
             ))}
             {ex.bonusOpen.length === 0 && <Empty>Aucun bonus en attente.</Empty>}
@@ -499,12 +554,15 @@ function WeekRow({
   color,
   domainName,
   detail,
+  choosable,
 }: {
   t: Row & { focusN?: number | null };
   onToggle: () => void;
   color: string;
   domainName: string;
   detail: boolean;
+  /** D-220: this week's tasks can be chosen for today. */
+  choosable: boolean;
 }) {
   return (
     <div
@@ -562,6 +620,7 @@ function WeekRow({
         <UrgencyTag t={t} />
         <Duration min={t.durationMin} />
       </span>
+      {choosable && <TodayButton t={t} />}
     </div>
   );
 }
@@ -685,6 +744,7 @@ function WeekPhone({ ex }: { ex: Execution }) {
   ]);
   const view = useWeekView();
   const tasks = useSortedTasks(ex, view);
+  const current = ex.isoWeek === me.data?.currentWeek; // D-220
   return (
     <div className="flex flex-col" style={{ gap: 12 }}>
       <div className="flex flex-col gap-1" style={{ padding: '4px 8px 0' }}>
@@ -736,7 +796,7 @@ function WeekPhone({ ex }: { ex: Execution }) {
           const color = dl.color(t.domainId);
           return (
             <Fragment key={t.taskId}>
-              <FocusLabel list={tasks} i={i} />
+              <SectionLabel list={tasks} i={i} />
               <div
                 className="row-line flex gap-3 items-start"
                 style={{
@@ -800,6 +860,7 @@ function WeekPhone({ ex }: { ex: Execution }) {
                 </div>
                 <UrgencyTag t={t} small />
                 <Duration min={t.durationMin} small />
+                {current && <TodayButton t={t} />}
               </div>
             </Fragment>
           );

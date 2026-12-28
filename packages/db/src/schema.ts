@@ -176,6 +176,8 @@ export const task = sqliteTable(
     actualMin: integer('actual_min'),
     // D-202: created already done by « Fait hors plan » (D-99): a one-off trace, never copied with its project.
     loggedDone: integer('logged_done', { mode: 'boolean' }).notNull().default(false),
+    // D-220: chosen by hand for this day (« Aujourd'hui » on Ma semaine), YYYY-MM-DD in Paris; an older day = no more.
+    todayOn: text('today_on'),
   },
   (t) => [
     index('task_project_idx').on(t.projectId),

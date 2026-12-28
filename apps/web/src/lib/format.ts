@@ -141,6 +141,8 @@ export const ACTION_LABEL: Record<string, string> = {
   unextend: 'prolongation retirée',
   quarter: 'trimestre changé',
   keep: 'gardé',
+  today: "choisie pour aujourd'hui",
+  untoday: "retirée d'aujourd'hui",
   recurrence_missed: 'clos en fin de mois',
   status_ready: 'remis « prêt »',
   status_idea: 'remis en idée',

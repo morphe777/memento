@@ -88,10 +88,9 @@ dossier `MEMENTO_DATA_DIR` de l'hôte (obligatoire) → `/data` (base `memento.d
 ./install/build-and-push.sh --no-push  # build local seulement
 ```
 
-4. Dans `install/docker-compose.yml` (et la stack Portainer), l'image porte la version : `morphe777/memento:X.Y.Z`,
-   jamais `latest`.
+4. Sur le serveur : `docker compose pull && docker compose up -d` (la stack utilise `morphe777/memento:latest`).
 
-**Retour arrière** : remettre la version précédente dans la stack. Les migrations ne se défont pas : restaurer
+**Retour arrière** : mettre la version voulue dans la stack (`morphe777/memento:X.Y.Z`). Les migrations ne se défont pas : restaurer
 aussi la sauvegarde prise juste avant la mise à jour (voir Sauvegarde).
 
 ### 2. Préparer le dossier de données

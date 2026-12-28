@@ -127,6 +127,12 @@ ce qui y entre et ce qui n'y entre pas. Choisis ensuite les groupes (`GET /group
   plan de la semaine en cours ; `plannedWeek` = première semaine, en cours ou à venir, dont le plan contient la tâche
   (`null` sinon, D-151) ; `plannedBonus` = elle n'y est qu'en « Bonus » (D-207). `PUT /tasks/{id}/current-week { inWeek:
   true, kind? }` la met dans « Semaine » (ou `kind: "bonus"`), même si elle était déjà dans l'autre liste.
+- **Aujourd'hui** (D-220) : `PUT /tasks/{id}/today { today }` (outil `set_task_today`) met une tâche dans la section
+  « Aujourd'hui » de Ma semaine, ou l'en retire. Seulement une tâche à faire de « Semaine » de la semaine en cours
+  (`NOT_IN_WEEK` sinon). Elle reprend sa place à minuit (Paris), sans report compté ; aucun effet sur le plan, le
+  budget ni le focus. Lire : `today` sur chaque tâche de `GET /weeks/{semaine}/execution`, ou `get_context`
+  (`week.today`). `todayOn` (jour choisi) sur une tâche : ne vaut que s'il est égal au jour même. Choix de
+  l'utilisateur : ne jamais remplir cette section sans sa demande.
 - Dupliquer : `POST /tasks/{id}/duplicate` (D-174) : copie à faire sous l'originale, sans deadline, récurrence ni
   semaine.
 - **Âge** (D-182) : `age` sur chaque tâche (et sur les lignes de Planifier) : `null`, ou `{ level: 'stale' | 'question',

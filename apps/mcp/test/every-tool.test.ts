@@ -73,7 +73,7 @@ describe('H-14 every MCP tool reaches an open route', async () => {
   const fake = async (method: string, path: string) => {
     calls.push({ method, path });
     if (path === '/domains') return [];
-    return { id: ID, currentWeek: '2026-W45', today: '2026-11-10', items: [], canWrite: true };
+    return { id: ID, currentWeek: '2026-W45', today: '2026-11-10', items: [], tasks: [], canWrite: true };
   };
   const server = buildServer(fake) as unknown as {
     _registeredTools: Record<

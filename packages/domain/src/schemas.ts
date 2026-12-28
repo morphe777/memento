@@ -271,6 +271,8 @@ export const taskListQuery = z.object({
 export const boardQuery = z.object({ projectId: uuid.optional() });
 export const planKind = z.enum(['week', 'bonus']);
 export const weekToggleBody = z.object({ inWeek: z.boolean(), kind: planKind.optional() });
+/** D-220: choose (or take back) a task of the week for today. */
+export const taskTodayBody = z.object({ today: z.boolean() });
 /** D-210: one action on several tasks, all or nothing. */
 export const taskBulkBody = z.object({
   ids: z.array(uuid).min(1).max(200),

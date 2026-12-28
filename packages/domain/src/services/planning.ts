@@ -22,6 +22,7 @@ import { budgetMinutes, budgetStatus, deadlineWeek } from '../rules/tasks.ts';
 import { getSettings } from '../settings.ts';
 import {
   addDays,
+  currentWeek,
   daysBetween,
   frWeekRange,
   isoWeekOf,
@@ -625,6 +626,7 @@ export function getExecution(ctx: Ctx, isoWeek: string) {
   const projectById = new Map(projects.map((p) => [p.id, p]));
   const domains = ctx.db.select().from(domain).orderBy(asc(domain.priorityRank)).all();
   const today = parisDate(ctxNow(ctx));
+  const isCurrent = isoWeek === currentWeek(ctxNow(ctx));
 
   const rows = items
     .map((i) => {
@@ -651,6 +653,7 @@ export function getExecution(ctx: Ctx, isoWeek: string) {
         deadline,
         urgency: t.status === 'done' ? null : deadlineUrgency(deadline, today), // D-76
         daysLeft: deadline ? daysBetween(today, deadline) : null,
+        today: isCurrent && t.todayOn === today, // D-220
       };
     })
     .filter((r): r is NonNullable<typeof r> => !!r);

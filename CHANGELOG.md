@@ -2,6 +2,17 @@
 
 Format : une entrée par version publiée (tag `vX.Y.Z`, image `morphe777/memento:X.Y.Z`).
 
+## 2.1.0 — 2026-12
+
+- **Ma semaine, « Aujourd'hui »** : une icône soleil sur chaque tâche de la semaine la met dans une section
+  « Aujourd'hui », en tête de la liste (nombre de tâches et temps restants). Elle quitte sa place le temps de la
+  journée et la reprend à minuit, sans report compté. Aucun effet sur le plan, le budget ni le focus.
+- **Menu** : « Planifier » passe de « Exécuter » à « Piloter », au-dessus d'« Objectifs ».
+- **API et MCP** : `PUT /tasks/{id}/today`, champ `today` dans l'exécution de la semaine, outil `set_task_today`,
+  `week.today` dans `get_context`.
+- **Compose d'exemple** : l'image est `latest` (avant : version figée) ; `X.Y.Z` sert au retour arrière.
+- Migration : `task.today_on`.
+
 ## 2.0.1 — 2026-12
 
 - **Ma semaine** : une carte Focus dont toutes les tâches de la semaine sont faites a son titre rayé et grisé, avec

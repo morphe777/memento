@@ -144,6 +144,7 @@ const PARAMS: Record<string, string> = {
   ownerId: "Identifiant (uuid) de l'élément qui porte le lien.",
   ownerType: "Sorte d'élément : objective, project, task ou group.",
   pinned: 'true pour épingler ★ (passe n°1 du focus), false pour désépingler.',
+  today: 'true pour la mettre dans « Aujourd’hui », false pour l’en retirer.',
   weekCount: 'Nombre de focus de la semaine, 1 à 20.',
   monthCount: 'Nombre de focus du mois, 1 à 20.',
   periodKey: 'Période : AAAA-Wss (semaine), AAAA-MM (mois) ou AAAA-Qn (trimestre).',
@@ -250,7 +251,7 @@ export function buildServer(call: Call, canWrite = true) {
 
   tool(
     'get_context',
-    "Vue d'ensemble : domaines par priorité, objectifs actifs, projets du mois, semaine en cours (budget, fait), alertes de planification.",
+    "Vue d'ensemble : domaines par priorité, objectifs actifs, projets du mois, semaine en cours (budget, fait, today = tâches choisies pour aujourd'hui, D-220), alertes de planification.",
     {},
     async () => {
       const week = await currentWeek(call);
@@ -261,7 +262,13 @@ export function buildServer(call: Call, canWrite = true) {
         call('GET', p`/weeks/${week}/execution`),
         call('GET', p`/week-plans/${week}`),
       ]);
-      const ex = execution as { budget: unknown; doneMin: number; experiences: unknown; remaining: number };
+      const ex = execution as {
+        budget: unknown;
+        doneMin: number;
+        experiences: unknown;
+        remaining: number;
+        tasks: { taskId: string; title: string; durationMin: number | null; done: boolean; today: boolean }[];
+      };
       return {
         currentWeek: week,
         domains,
@@ -272,6 +279,10 @@ export function buildServer(call: Call, canWrite = true) {
           doneMin: ex.doneMin,
           experiences: ex.experiences,
           remaining: ex.remaining,
+          // D-220: chosen by hand for today.
+          today: ex.tasks
+            .filter((t) => t.today)
+            .map(({ taskId, title, durationMin, done }) => ({ taskId, title, durationMin, done })),
         },
         alerts: (plan as { alerts: unknown }).alerts,
       };
@@ -384,6 +395,12 @@ export function buildServer(call: Call, canWrite = true) {
     'Garde une tâche de l’Inbox qui attend depuis longtemps (D-182) : son âge (`age` : « stale » puis « question » selon inbox.stale_days / inbox.question_days) repart de zéro. Seulement une tâche de l’Inbox à faire, sans échéance ni récurrence (sinon NOT_KEEPABLE). Pour s’en débarrasser : delete_task.',
     { id: S.uuid },
     ({ id }) => call('POST', p`/tasks/${id}/keep`),
+  );
+  tool(
+    'set_task_today',
+    'Met (today = true) ou retire une tâche de la section « Aujourd’hui » de Ma semaine (D-220). Seulement une tâche à faire de « Semaine » de la semaine en cours (sinon NOT_IN_WEEK). Le lendemain elle reprend sa place toute seule ; aucun effet sur le plan, le budget ni le focus. C’est le choix de l’utilisateur : ne pas le faire sans sa demande. Les tâches du jour se lisent dans get_context (week.today).',
+    { id: S.uuid, ...S.taskTodayBody.shape },
+    ({ id, today }) => call('PUT', p`/tasks/${id}/today`, { today }),
   );
   tool(
     'duplicate_objective',

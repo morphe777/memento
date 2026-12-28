@@ -43,17 +43,18 @@ const NAV: { section: string; items: NavItem[] }[] = [
       { to: '/semaine', label: 'Ma semaine' },
       { to: '/cap', label: 'Cap', more: true }, // D-100
       { to: '/calendrier', label: 'Calendrier', more: true }, // D-113
-      {
-        to: '/planifier',
-        label: 'Planifier',
-        active: (path, vue) => path === '/planifier' && vue !== 'trimestre',
-      },
       { to: '/inbox', label: 'Inbox' },
     ],
   },
   {
     section: 'Piloter',
     items: [
+      // D-221: planning is steering, not doing: « Planifier » opens « Piloter ».
+      {
+        to: '/planifier',
+        label: 'Planifier',
+        active: (path, vue) => path === '/planifier' && vue !== 'trimestre',
+      },
       // D-104: « Objectifs » opens the Vue Plan; the list stays reachable from it (and /objectifs).
       {
         to: '/planifier',

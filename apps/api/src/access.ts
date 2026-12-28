@@ -99,6 +99,7 @@ export const TOKEN_ROUTES: Readonly<Record<string, TokenAccess>> = {
   'PATCH /api/v1/tasks/:id': 'write',
   'POST /api/v1/tasks/:id/complete': 'write',
   'PUT /api/v1/tasks/:id/current-week': 'write',
+  'PUT /api/v1/tasks/:id/today': 'write', // D-220
   'POST /api/v1/tasks/:id/dependencies': 'write',
   'DELETE /api/v1/tasks/:id/dependencies/:dependsOnId': 'write',
   'POST /api/v1/tasks/:id/duplicate': 'write',
