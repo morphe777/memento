@@ -1543,8 +1543,7 @@ export function ProjectEditPanel({
                 <span className="tip-p">Il donne sa couleur au projet et pèse le plus dans son score :</span>
                 <span className="tip-f">poids principal + 50 % × poids des autres domaines</span>
                 <span className="tip-p">
-                  Il reçoit aussi les heures du projet dans Ma semaine et Planifier ; les rapports comptent
-                  tous les domaines servis.
+                  Il reçoit toutes les heures du projet : Ma semaine, Planifier et rapports.
                 </span>
               </>
             }

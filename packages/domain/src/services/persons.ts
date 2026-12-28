@@ -127,16 +127,16 @@ export function deletePerson(ctx: Ctx, id: string) {
 }
 
 /**
- * EX-11 / D-163: the domain of a souvenir from its people: a family member → Famille; only friends → Amis &
- * Social; nobody (or others) → Loisirs & Découverte. Found by name like the guards; Famille, then none, when the
- * domain was renamed.
+ * EX-11 / D-163, D-227: the domain of a souvenir from its people: a family member, or nobody → Famille; only
+ * friends → Amis & Social; others → Loisirs & Découverte. Found by name like the guards; Famille, then none, when
+ * the domain was renamed.
  */
 export function domainForPeople(ctx: Ctx, personIds: string[]): string | null {
   const domains = listDomains(ctx);
   const byName = (prefix: string) => domains.find((d) => d.name.startsWith(prefix))?.id ?? null;
   const family = byName('Famille');
   const people = personIds.map((id) => getPerson(ctx, id));
-  if (people.some((p) => p.group === 'family')) return family;
-  if (people.length && people.every((p) => p.group === 'friends')) return byName('Amis') ?? family;
+  if (!people.length || people.some((p) => p.group === 'family')) return family;
+  if (people.every((p) => p.group === 'friends')) return byName('Amis') ?? family;
   return byName('Loisirs') ?? family;
 }

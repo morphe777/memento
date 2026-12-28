@@ -2,6 +2,13 @@
 
 Format : une entrée par version publiée (tag `vX.Y.Z`, image `morphe777/memento:X.Y.Z`).
 
+## 2.1.1 — 2026-12
+
+- **Heures par domaine** : une tâche compte une seule fois, dans le domaine principal de son projet, dans les rapports
+  comme dans Ma semaine. Les rapports déjà figés ne changent pas.
+- **Souvenirs** : sans personne indiquée, le domaine est Famille, comme pour une expérience sans photo.
+- **Sécurité** : Vite 8.3.8 (faille critique du serveur de développement ; l'image publiée n'était pas concernée).
+
 ## 2.1.0 — 2026-12
 
 - **Ma semaine, « Aujourd'hui »** : une icône soleil sur chaque tâche de la semaine la met dans une section

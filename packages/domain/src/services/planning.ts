@@ -30,7 +30,6 @@ import {
   monthOf,
   monthOfWeek,
   parisDate,
-  parisDayStartIso,
   shiftWeek,
   weekMonday,
   weekSunday,
@@ -41,8 +40,7 @@ import { serializeProjects } from './projects.ts';
 import { getOrCreatePlan, getPlanRow } from './unplanned.ts';
 import { getWeekFocusBoard } from './week-focus.ts';
 
-const { weekPlan, weekPlanItem, task, project, projectGroup, group, domain, objective, projectDependency } =
-  schema;
+const { weekPlan, weekPlanItem, task, project, domain, objective, projectDependency } = schema;
 
 export function assertWeek(isoWeek: string) {
   if (!isValidIsoWeek(isoWeek)) throw new DomainError('INVALID_WEEK', `Semaine invalide : ${isoWeek}`);
@@ -59,39 +57,11 @@ const planItems = (ctx: Ctx, planId: string) =>
     .all();
 export const planItemsOf = planItems;
 
-/** Minutes done per domain (domains served, DM-84), in [from, to). */
-function doneStats(ctx: Ctx, from: string, to: string) {
-  const rows = ctx.db
-    .select({
-      id: task.id,
-      durationMin: task.durationMin,
-      projectId: task.projectId,
-      domainId: task.domainId,
-    })
-    .from(task)
-    .where(
-      and(
-        eq(task.status, 'done'),
-        gte(task.doneAt, parisDayStartIso(from)),
-        lt(task.doneAt, parisDayStartIso(to)),
-      ),
-    )
-    .all();
-  const links = ctx.db
-    .select({ projectId: projectGroup.projectId, domainId: group.domainId })
-    .from(projectGroup)
-    .innerJoin(group, eq(group.id, projectGroup.groupId))
-    .all();
-  const minutes: Record<string, number> = {};
-  for (const r of rows) {
-    const doms = r.projectId
-      ? [...new Set(links.filter((l) => l.projectId === r.projectId).map((l) => l.domainId))]
-      : r.domainId
-        ? [r.domainId]
-        : [];
-    for (const d of doms) minutes[d] = (minutes[d] ?? 0) + (r.durationMin ?? 0);
-  }
-  return { minutes };
+/** CH-05 / D-226: minutes done per domain (main domain of the project), over whole days, both included. */
+function minutesDone(ctx: Ctx, first: string, last: string): Record<string, number> {
+  return Object.fromEntries(
+    doneBetween(ctx, first, last).mix.flatMap((m) => (m.domainId ? [[m.domainId, m.minutes]] : [])),
+  );
 }
 
 /** F2 / M-10 (D-137): what was done in a week (Monday to Sunday), see `doneBetween`. */
@@ -206,7 +176,7 @@ export function buildEngineInput(ctx: Ctx, isoWeek: string, budgetMin?: number):
     experienceTarget: s['experience.target'],
     experienceMonth: expMonth,
     experiencesDone: experiencesInMonth(ctx, expMonth),
-    guardDomainMinutes: doneStats(ctx, addDays(monday, -7 * s['guards.window_weeks']), monday).minutes,
+    guardDomainMinutes: minutesDone(ctx, addDays(monday, -7 * s['guards.window_weeks']), addDays(monday, -1)),
     domains: domains.map((d) => ({ id: d.id, name: d.name, priorityRank: d.priorityRank, weight: d.weight })),
     projects,
     tasks,

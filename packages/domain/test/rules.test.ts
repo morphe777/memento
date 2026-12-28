@@ -393,8 +393,9 @@ describe('weekly indicators R-01 / R-04 / R-05', () => {
     expect(rhythmOf(330, 360)).toBe('OK');
     expect(rhythmOf(420, 360)).toBe('Surproductif');
   });
-  it('hours count for every domain served (DM-84)', () => {
-    expect(minutesByDomain([dt('objective', 60)])).toEqual({ d1: 60, d2: 60 });
+  it('D-226: hours count once, for the main domain; without a domain, for the Inbox', () => {
+    expect(minutesByDomain([dt('objective', 60)])).toEqual({ d1: 60 });
+    expect(minutesByDomain([{ ...dt('inbox', 30), domainIds: [] }])).toEqual({ inbox: 30 });
   });
   it('global light', () => {
     const g = {

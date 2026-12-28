@@ -1,6 +1,6 @@
 {
   "name": "@memento/web",
-  "version": "2.1.0",
+  "version": "2.1.1",
   "license": "MIT",
   "private": true,
   "type": "module",
@@ -34,6 +34,6 @@
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.2.1",
     "tailwindcss": "4.3.5",
-    "vite": "8.3.6"
+    "vite": "8.3.8"
   }
 }

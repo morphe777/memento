@@ -48,7 +48,7 @@ export interface DoneTask {
   isBonus: boolean;
   /** 'objective' = project linked to an active objective; 'inbox'; 'none' = project without active objective. */
   bucket: 'objective' | 'inbox' | 'none';
-  domainIds: string[]; // domains served (DM-84); [] = Inbox without domain
+  domainIds: string[]; // main domain first (DM-84); [] = Inbox without domain
 }
 
 /** R-04: share of hours (experiences excluded) → palier, never a percentage. */
@@ -73,12 +73,12 @@ export function rhythmOf(doneMin: number, budgetMin: number, lowPct = 80, highPc
   return 'OK';
 }
 
-/** Minutes per domain served (DM-84: hours count for each domain served), experiences included. */
+/** D-226: minutes per domain, experiences included. A task counts once, for the main domain of its project. */
 export function minutesByDomain(tasks: DoneTask[]): Record<string, number> {
   const out: Record<string, number> = {};
   for (const t of tasks) {
-    const keys = t.domainIds.length ? t.domainIds : ['inbox'];
-    for (const k of keys) out[k] = (out[k] ?? 0) + t.durationMin;
+    const k = t.domainIds[0] ?? 'inbox';
+    out[k] = (out[k] ?? 0) + t.durationMin;
   }
   return out;
 }

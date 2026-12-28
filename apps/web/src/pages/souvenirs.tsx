@@ -250,13 +250,13 @@ function SouvenirFields({
                 <>
                   <span className="tip-p">Sans choix, à l'enregistrement :</span>
                   <span className="tip-li">
-                    un membre de la famille → <b>Famille</b> ;
+                    un membre de la famille, ou personne → <b>Famille</b> ;
                   </span>
                   <span className="tip-li">
                     seulement des amis → <b>Amis &amp; Social</b> ;
                   </span>
                   <span className="tip-li">
-                    sinon → <b>Loisirs &amp; Découverte</b>.
+                    d'autres personnes → <b>Loisirs &amp; Découverte</b>.
                   </span>
                 </>
               }

@@ -147,7 +147,7 @@ describe('capture (EX-10, EXA-01)', () => {
     expect(s.coverPhotoId).toBe(s.photos[0].id);
     expect(s.doneAt).toBe('2026-11-15T11:40:00.000Z');
     const { domain } = lookups(ctx);
-    expect(s.domainId).toBe(domain('Loisirs & Découverte').id); // nobody yet (D-163)
+    expect(s.domainId).toBe(domain('Famille').id); // nobody yet (D-227)
     for (const ph of s.photos) expect(existsSync(photoFile(ctx.photosDir!, ph.id, 'thumb'))).toBe(true);
     // Counted at once: a captured souvenir is a lived experience.
     expect(getExperiencesPage(ctx).doneThisMonth).toBe(1);
@@ -444,6 +444,19 @@ describe('check screen and edits (EX-12, EX-14, EX-15)', () => {
     const c = await createCapture(ctx, { photos: [{}] });
     expect(saveSouvenir(ctx, c.id, { personIds: [bruno.id], domainId: domain('Santé').id }).domainId).toBe(
       domain('Santé').id,
+    );
+  });
+
+  it('D-227: nobody given → Famille, like an experience without photos; other people → Loisirs & Découverte', async () => {
+    const ctx = souvenirCtx();
+    stubNetwork(osmRoutes);
+    const { domain } = lookups(ctx);
+    const a = await createCapture(ctx, { photos: [{}] });
+    expect(saveSouvenir(ctx, a.id, {}).domainId).toBe(domain('Famille').id);
+    const carla = createPerson(ctx, { name: 'Carla', group: 'other' });
+    const b = await createCapture(ctx, { photos: [{}] });
+    expect(saveSouvenir(ctx, b.id, { personIds: [carla.id] }).domainId).toBe(
+      domain('Loisirs & Découverte').id,
     );
   });
 
