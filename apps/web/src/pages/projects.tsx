@@ -44,6 +44,7 @@ import { ApiError, del, get, patch, post, put } from '../lib/api.ts';
 import { fmtDate, fmtMin, fmtMonthName, nextMonthKey, STATUS_LABEL } from '../lib/format.ts';
 import {
   toast,
+  toastCreated,
   useAction,
   useDomainLookup,
   useGroups,
@@ -614,8 +615,9 @@ export function NewProjectPanel({
         rememberGroups(groupIds);
         onClose();
         setTitle('');
-        if (objective) toast(`« ${p.title} » ajouté au chemin.`);
-        else if (stay) toast(`Idée « ${p.title} » créée, dans la réserve.`);
+        const open = { to: `/projets/${p.id}` };
+        if (objective) toastCreated(`« ${p.title} » ajouté au chemin.`, open);
+        else if (stay) toastCreated(`Idée « ${p.title} » créée, dans la réserve.`, open);
         else navigate({ to: '/projets/$id', params: { id: p.id } });
       },
     },
@@ -1401,7 +1403,7 @@ export function ProjectEditPanel({
     {
       onSuccess: (copy) => {
         onClose();
-        toast(`Copie créée : « ${copy.title} ».`);
+        toastCreated(`Copie créée : « ${copy.title} ».`, { to: `/projets/${copy.id}` });
         leave(`/projets/${p.id}`, `/projets/${copy.id}`);
       },
     },

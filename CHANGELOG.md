@@ -2,6 +2,15 @@
 
 Format : une entrée par version publiée (tag `vX.Y.Z`, image `morphe777/memento:X.Y.Z`).
 
+## 2.1.3 — 2026-12
+
+- **Coller une liste** : plusieurs lignes collées dans la saisie d'une tâche donnent une tâche par ligne, à relire
+  avant d'ajouter. Puces et numéros retirés, dates et durées lues dans chaque ligne. API : `POST /tasks/lines`.
+- **Objectif** : « Rattacher un projet existant » sous le chemin, parmi les projets et idées sans objectif.
+- **Messages** : un lien « Ouvrir » quand une création laisse sur la page en cours.
+- **Menu** : 35 % d'espace en plus entre les sections, sur ordinateur seulement.
+- **Configuration** : le réglage de purge des idées, jamais utilisé, est retiré.
+
 ## 2.1.1 — 2026-12
 
 - **Heures par domaine** : une tâche compte une seule fois, dans le domaine principal de son projet, dans les rapports

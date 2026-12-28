@@ -249,6 +249,16 @@ export const taskBatchCreate = z.object({
   projectId: uuid.nullable().optional(),
   tasks: z.array(z.object(taskFields)).min(1).max(100),
 });
+/** D-228: a pasted list, one task per line; the other fields fill what a line does not say. */
+export const taskLinesCreate = z.object({
+  text,
+  projectId: uuid.nullable().optional(),
+  durationMin: taskFields.durationMin,
+  dueDate: taskFields.dueDate,
+  recurrenceRule: taskFields.recurrenceRule,
+  domainId: taskFields.domainId,
+  isoWeek: isoWeek.optional(),
+});
 export const taskPatch = z
   .object({
     ...taskFields,
@@ -345,6 +355,7 @@ export type ObjectivePatch = z.infer<typeof objectivePatch>;
 export type ProjectCreate = z.infer<typeof projectCreate>;
 export type ProjectPatch = z.infer<typeof projectPatch>;
 export type TaskCreate = z.infer<typeof taskCreate>;
+export type TaskLinesCreate = z.infer<typeof taskLinesCreate>;
 export type TaskPatch = z.infer<typeof taskPatch>;
 export type TaskBulkBody = z.infer<typeof taskBulkBody>;
 export type ResourceCreate = z.infer<typeof resourceCreate>;

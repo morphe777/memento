@@ -108,21 +108,24 @@ export function useDomainLookup() {
 }
 
 // ---------- Toasts ----------
-type ToastMsg = { id: number; text: string; kind: 'info' | 'error' };
+/** D-230: what « Ouvrir » opens, when a creation leaves you where you were: a page, or a task over the page. */
+type ToastTarget = { to: string } | { task: string };
+type ToastMsg = { id: number; text: string; kind: 'info' | 'error'; open?: ToastTarget };
 let toasts: ToastMsg[] = [];
 const listeners = new Set<() => void>();
-export function toast(text: string, kind: ToastMsg['kind'] = 'info') {
+export function toast(text: string, kind: ToastMsg['kind'] = 'info', open?: ToastTarget) {
   const id = Date.now() + Math.random();
-  toasts = [...toasts, { id, text, kind }];
+  toasts = [...toasts, { id, text, kind, open }];
   for (const l of listeners) l();
-  setTimeout(
-    () => {
-      toasts = toasts.filter((t) => t.id !== id);
-      for (const l of listeners) l();
-    },
-    kind === 'error' ? 6000 : 3000,
-  );
+  // Time to reach the link.
+  setTimeout(() => closeToast(id), kind === 'error' || open ? 6000 : 3000);
 }
+export function closeToast(id: number) {
+  toasts = toasts.filter((t) => t.id !== id);
+  for (const l of listeners) l();
+}
+/** D-230: « … créé. Ouvrir ». */
+export const toastCreated = (text: string, open: ToastTarget) => toast(text, 'info', open);
 export const useToasts = () =>
   useSyncExternalStore(
     (cb) => {

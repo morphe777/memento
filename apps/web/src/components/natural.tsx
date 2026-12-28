@@ -1,7 +1,7 @@
 // D-115: a task typed in plain French. The API reads the text while typing (debounced) and on submit; what it
 // recognised is shown as chips under the field, a chip's × gives its words back to the title.
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { type CSSProperties, type RefObject, useEffect, useRef, useState } from 'react';
 import { post } from '../lib/api.ts';
 import type { NaturalKind, ParsedTask } from '../lib/types.ts';
 import { InfoTip } from './ui.tsx';
@@ -37,6 +37,81 @@ export function useNaturalTask(text: string, inbox: boolean) {
     /** On submit: the text as it is now, not as it was 200 ms ago. */
     parseNow: () => post<ParsedTask>('/tasks/parse', { text, inbox, ignore }),
   };
+}
+
+/** D-228: the lines of a pasted list; one line (or none) is a plain title. */
+export const taskLines = (text: string) => text.split('\n').filter((l) => l.trim());
+export const isTaskList = (text: string) => text.includes('\n');
+export const tasksAdded = (n: number) => `${n} tâche${n > 1 ? 's' : ''} ajoutée${n > 1 ? 's' : ''}`;
+
+/** D-228: a task title; pasting several lines turns it into a list to check, one task per line. */
+export function TaskTitleField({
+  value,
+  onChange,
+  placeholder,
+  label = placeholder,
+  id,
+  style,
+  inputRef,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  placeholder: string;
+  label?: string;
+  id?: string;
+  style?: CSSProperties;
+  inputRef?: RefObject<HTMLInputElement | null>;
+}) {
+  const own = useRef<HTMLInputElement>(null);
+  const input = inputRef ?? own;
+  const list = useRef<HTMLTextAreaElement>(null);
+  const many = isTaskList(value);
+  const was = useRef(many);
+  // The field changes shape under the cursor: keep the focus, at the end of the text.
+  useEffect(() => {
+    if (was.current === many) return;
+    was.current = many;
+    const el = many ? list.current : input.current;
+    el?.focus();
+    el?.setSelectionRange(value.length, value.length);
+  }, [many]);
+  return many ? (
+    <textarea
+      ref={list}
+      id={id}
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      rows={Math.min(12, value.split('\n').length + 1)}
+      aria-label="Une tâche par ligne"
+      style={{ ...style, resize: 'vertical' }}
+    />
+  ) : (
+    <input
+      ref={input}
+      id={id}
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      onPaste={(e) => {
+        const text = e.clipboardData.getData('text').replace(/\r\n?/g, '\n');
+        if (taskLines(text).length < 2) return; // the browser pastes a single line as usual
+        e.preventDefault();
+        const { selectionStart: a, selectionEnd: b } = e.currentTarget;
+        onChange(value.slice(0, a ?? value.length) + text.trim() + value.slice(b ?? value.length));
+      }}
+      placeholder={placeholder}
+      aria-label={label}
+      enterKeyHint="done"
+      style={style}
+    />
+  );
+}
+
+export function TaskListHint() {
+  return (
+    <span className="text-[12px]" style={{ color: 'var(--text-faint)' }}>
+      Une tâche par ligne. Dates et durées sont lues dans chaque ligne ; le reste vient des champs.
+    </span>
+  );
 }
 
 const KIND_LABEL: Record<NaturalKind, string> = {
@@ -129,6 +204,9 @@ export function NaturalHelp({ inbox }: { inbox: boolean }) {
       <span className="tip-p">
         Pastille orange : à vérifier (deux dates, durée arrondie, domaine inconnu). Garder tel quel :{' '}
         <b>"entre guillemets"</b>. Le <b>×</b> d'une pastille rend ses mots au titre.
+      </span>
+      <span className="tip-p">
+        <b>Colle plusieurs lignes</b> : une tâche par ligne, à relire avant d'ajouter.
       </span>
     </InfoTip>
   );

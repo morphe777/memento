@@ -391,7 +391,6 @@ const TAB_KEYS: Partial<Record<ConfigTab, (keyof Settings)[]>> = {
     'quarter.max_objectives',
     'focus.week_count',
     'focus.month_count',
-    'ideas.purge_after_months',
     'report.rhythm_low_pct',
     'report.rhythm_high_pct',
     'experience.target',
@@ -797,21 +796,6 @@ function SettingsForm({ tab, settings }: { tab: ConfigTab; settings: Settings })
                 }
               >
                 {num('guards.window_weeks', { min: 1, max: 26 })}
-              </Field>
-              <Field
-                label="Idées : proposer à la purge après (mois)"
-                info={
-                  <>
-                    <span className="tip-p">
-                      Âge à partir duquel une idée jamais promue serait proposée à l'abandon.
-                    </span>
-                    <span className="tip-p">
-                      <b>Pas encore utilisé</b> : réglage gardé pour la revue trimestrielle.
-                    </span>
-                  </>
-                }
-              >
-                {num('ideas.purge_after_months', { min: 1, max: 120 })}
               </Field>
             </div>
           </Block>

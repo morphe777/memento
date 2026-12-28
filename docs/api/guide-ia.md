@@ -243,6 +243,9 @@ ce qui y entre et ce qui n'y entre pas. Choisis ensuite les groupes (`GET /group
    (outil MCP `create_project`) ; projet existant, `POST /tasks/batch { projectId, tasks }` puis
    `POST /projects/{id}/promote`. Ordre des tâches = ordre d'exécution. Vérifie `gaps` et complète
    (`PATCH /projects/{id}` `{ successCriterion }`).
+   **Liste en texte brut** : `POST /tasks/lines { text, projectId? }` crée une tâche par ligne, tout ou rien (100 au
+   plus, sinon `INVALID_TASK_LINES`) ; puces et numéros retirés, dates et durées lues dans chaque ligne. Sans
+   `projectId` : Inbox. `durationMin`, `dueDate`, `domainId`, `isoWeek` complètent ce qu'une ligne ne dit pas.
 3. **Préparer le lundi** : `GET /week-plans/{semaine}` → explique les alertes → propose une sélection par
    `PUT …/items`. L'utilisateur garde la main : il peut tout modifier.
 4. **Revue du mois** : `GET /month-plans/{mois}` → signale surcharge, objectifs non couverts, projets reconduits

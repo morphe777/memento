@@ -2,8 +2,8 @@
 // and Idées): what, where, how long, which domain.
 import { useState } from 'react';
 import { post } from '../lib/api.ts';
-import { useAction, useDomainLookup } from '../lib/hooks.ts';
-import type { TaskDuration } from '../lib/types.ts';
+import { toastCreated, useAction, useDomainLookup } from '../lib/hooks.ts';
+import type { Task, TaskDuration } from '../lib/types.ts';
 import { PlacePicker } from './souvenir-ui.tsx';
 import { DurationOptions } from './tasks.tsx';
 import { Field, Panel } from './ui.tsx';
@@ -20,13 +20,18 @@ export function EnviePanel({ onClose }: { onClose: () => void }) {
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((x) => ({ ...x, [k]: v }));
   const save = useAction(
     () =>
-      post('/experiences', {
+      post<Task>('/experiences', {
         title: f.title.trim(),
         durationMin: f.durationMin,
         domainId: f.domainId || null,
         ...(f.place ? { placeId: f.place.id } : {}),
       }),
-    { onSuccess: onClose, toast: 'Envie ajoutée.' },
+    {
+      onSuccess: (t) => {
+        onClose();
+        toastCreated('Envie ajoutée.', { task: t.id });
+      },
+    },
   );
   return (
     <Panel open onClose={onClose} title="Nouvelle envie">

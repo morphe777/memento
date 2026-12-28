@@ -5,9 +5,17 @@
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { get, post } from '../lib/api.ts';
-import { useAction, useDomainLookup, useMe } from '../lib/hooks.ts';
+import { toast, toastCreated, useAction, useDomainLookup, useMe } from '../lib/hooks.ts';
 import type { Project, Task } from '../lib/types.ts';
-import { NaturalBar, useNaturalTask } from './natural.tsx';
+import {
+  isTaskList,
+  NaturalBar,
+  TaskListHint,
+  TaskTitleField,
+  taskLines,
+  tasksAdded,
+  useNaturalTask,
+} from './natural.tsx';
 import { DurationOptions } from './tasks.tsx';
 import { Panel, Tabs } from './ui.tsx';
 
@@ -41,7 +49,8 @@ export function CaptureSheet({
   const pickProject = withProject || target === 'week';
   // D-115: recurrence, #domain and « cette semaine » for an Inbox task only.
   const inbox = !(pickProject && projectId);
-  const nat = useNaturalTask(title, inbox);
+  const many = isTaskList(title); // D-228: a pasted list
+  const nat = useNaturalTask(many ? '' : title, inbox);
   const parsed = nat.parsed;
   const projects = useQuery({
     queryKey: ['projects', 'capture-picker'],
@@ -63,8 +72,16 @@ export function CaptureSheet({
   };
   const add = useAction(
     async () => {
+      if (many)
+        return post<Task[]>('/tasks/lines', {
+          text: title,
+          projectId: (pickProject && projectId) || null,
+          durationMin: duration ? Number(duration) : null,
+          domainId: (!projectId && domainId) || null,
+          isoWeek: (target === 'week' && isoWeek) || undefined,
+        });
       const p = await nat.parseNow();
-      await post<Task>('/tasks', {
+      return post<Task>('/tasks', {
         title: p.title || title.trim(),
         projectId: (pickProject && projectId) || null,
         durationMin: p.durationMin ?? (duration ? Number(duration) : null),
@@ -76,13 +93,11 @@ export function CaptureSheet({
       });
     },
     {
-      toast:
-        target === 'week' || parsed?.week
-          ? 'Ajouté au plan de la semaine.'
-          : projectId
-            ? 'Tâche ajoutée.'
-            : 'Ajouté à l’Inbox.',
-      onSuccess: () => {
+      onSuccess: (r) => {
+        const where =
+          target === 'week' || parsed?.week ? ' au plan de la semaine' : projectId ? '' : ' à l’Inbox';
+        if (Array.isArray(r)) toast(`${tasksAdded(r.length)}${where}.`);
+        else toastCreated(where ? `Ajouté${where}.` : 'Tâche ajoutée.', { task: r.id });
         reset();
         onClose();
       },
@@ -122,17 +137,16 @@ export function CaptureSheet({
             ]}
           />
         )}
-        <input
-          ref={input}
+        <TaskTitleField
+          inputRef={input}
           value={title}
-          onChange={(e) => setTitle(e.target.value)}
+          onChange={setTitle}
           placeholder={
             target === 'week' ? 'Une tâche à faire cette semaine…' : 'Une idée, une chose à faire…'
           }
-          aria-label="Titre"
-          enterKeyHint="done"
+          label="Titre"
         />
-        <NaturalBar parsed={parsed} onUndo={nat.undo} inbox={inbox} hint />
+        {many ? <TaskListHint /> : <NaturalBar parsed={parsed} onUndo={nat.undo} inbox={inbox} hint />}
         {pickProject && (
           <select value={projectId} onChange={(e) => setProjectId(e.target.value)} aria-label="Projet">
             <option value="">Sans projet (Inbox)</option>
@@ -175,7 +189,7 @@ export function CaptureSheet({
           )}
         </div>
         <button type="submit" className="btn btn-primary" disabled={!title.trim() || add.isPending}>
-          Ajouter
+          {many ? `Ajouter ${taskLines(title).length} tâches` : 'Ajouter'}
         </button>
       </form>
     </Panel>

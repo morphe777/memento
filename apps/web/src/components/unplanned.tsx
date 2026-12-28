@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { get, post } from '../lib/api.ts';
 import { fmtMin } from '../lib/format.ts';
-import { useAction, useDomainLookup, useMe } from '../lib/hooks.ts';
+import { toastCreated, useAction, useDomainLookup, useMe } from '../lib/hooks.ts';
 import type { Project, Task } from '../lib/types.ts';
 import { DurationOptions } from './tasks.tsx';
 import { DomainDot, Panel } from './ui.tsx';
@@ -44,13 +44,18 @@ export function UnplannedPanel({ open, onClose }: { open: boolean; onClose: () =
   });
   const create = useAction(
     () =>
-      post('/tasks/done', {
+      post<Task>('/tasks/done', {
         title: title.trim(),
         projectId,
         durationMin: Number(duration),
         ...(actualMin ? { actualMin } : {}),
       }),
-    { toast: 'Tâche ajoutée et tracée hors plan.', onSuccess: close },
+    {
+      onSuccess: (t) => {
+        close();
+        toastCreated('Tâche ajoutée et tracée hors plan.', { task: t.id });
+      },
+    },
   );
   // Month projects first: they are the likeliest to receive an unplanned task.
   const list = (projects.data ?? [])

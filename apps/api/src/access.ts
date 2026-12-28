@@ -109,6 +109,7 @@ export const TOKEN_ROUTES: Readonly<Record<string, TokenAccess>> = {
   'POST /api/v1/tasks/batch': 'write',
   'GET /api/v1/tasks/board': 'read',
   'POST /api/v1/tasks/done': 'write',
+  'POST /api/v1/tasks/lines': 'write', // D-228
   'POST /api/v1/tasks/parse': 'read',
   'POST /api/v1/tasks/reorder': 'write',
   'GET /api/v1/templates': 'read',

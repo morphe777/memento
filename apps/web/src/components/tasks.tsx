@@ -21,10 +21,18 @@ import { useQuery } from '@tanstack/react-query';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { del, get, patch, post, put } from '../lib/api.ts';
 import { fmtDateShort, fmtMin, parisLocal, parseDuration, STATUS_LABEL } from '../lib/format.ts';
-import { toast, useAction, useDomainLookup, useGroups } from '../lib/hooks.ts';
+import { toast, toastCreated, useAction, useDomainLookup, useGroups } from '../lib/hooks.ts';
 import type { Project, Resource, Task, TaskDetail, TaskDuration } from '../lib/types.ts';
 import { DescriptionBlock } from './markdown.tsx';
-import { NaturalBar, useNaturalTask } from './natural.tsx';
+import {
+  isTaskList,
+  NaturalBar,
+  TaskListHint,
+  TaskTitleField,
+  taskLines,
+  tasksAdded,
+  useNaturalTask,
+} from './natural.tsx';
 import {
   ConfirmDialog,
   DateInput,
@@ -434,10 +442,22 @@ export function QuickAdd({
   const [rule, setRule] = useState('');
   // D-115: plain French; recurrence, #domain and « cette semaine » for an Inbox task only.
   const inbox = projectId === null;
-  const nat = useNaturalTask(title, inbox);
+  const many = isTaskList(title); // D-228: a pasted list
+  const nat = useNaturalTask(many ? '' : title, inbox);
   const parsed = nat.parsed;
   const add = useAction(
     async (t: string) => {
+      if (many) {
+        const made = await post<Task[]>('/tasks/lines', {
+          text: title,
+          projectId,
+          durationMin: duration ? Number(duration) : null,
+          dueDate: dueDate || null,
+          ...(inbox ? { recurrenceRule: rule || null } : {}),
+        });
+        toast(`${tasksAdded(made.length)}.`);
+        return;
+      }
       const p = await nat.parseNow();
       await post<Task>('/tasks', {
         title: p.title || t,
@@ -465,14 +485,12 @@ export function QuickAdd({
           if (title.trim()) add.mutate(title.trim());
         }}
       >
-        <input
+        <TaskTitleField
           id={inputId}
           value={title}
-          onChange={(e) => setTitle(e.target.value)}
+          onChange={setTitle}
           placeholder={placeholder}
-          aria-label={placeholder}
-          enterKeyHint="done"
-          style={{ flex: compact ? '1 1 0' : '1 1 240px', minWidth: 0 }}
+          style={{ flex: compact ? '1 1 0' : many ? '1 1 100%' : '1 1 240px', minWidth: 0 }}
         />
         <select
           value={parsed?.durationMin ? String(parsed.durationMin) : duration}
@@ -528,11 +546,15 @@ export function QuickAdd({
           title="Ajouter"
           style={compact ? { flex: 'none', width: 44, padding: 0 } : undefined}
         >
-          {compact ? '+' : 'Ajouter'}
+          {compact ? '+' : many ? `Ajouter ${taskLines(title).length} tâches` : 'Ajouter'}
         </button>
       </form>
-      {(!compact || parsed?.parts.length) && (
-        <NaturalBar parsed={parsed} onUndo={nat.undo} inbox={inbox} hint={withSchedule} />
+      {many ? (
+        <TaskListHint />
+      ) : (
+        (!compact || parsed?.parts.length) && (
+          <NaturalBar parsed={parsed} onUndo={nat.undo} inbox={inbox} hint={withSchedule} />
+        )
       )}
     </div>
   );
@@ -677,7 +699,7 @@ function TaskForm({ t, onClose }: { t: TaskDetail; onClose: () => void }) {
     {
       onSuccess: (copy) => {
         onClose();
-        toast(`Copie créée : « ${copy.title} ».`);
+        toastCreated(`Copie créée : « ${copy.title} ».`, { task: copy.id });
       },
     },
   );

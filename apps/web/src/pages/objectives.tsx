@@ -8,7 +8,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AiFill, type AiRequest, WithWand } from '../components/ai-fill.tsx';
 import { MotiveField } from '../components/cap.tsx';
 import { AiDescribe, DescriptionBlock, Markdown, PencilIcon } from '../components/markdown.tsx';
-import { PathAiButton, PathQuickAdd } from '../components/path.tsx';
+import { PathAiButton, PathAttach, PathQuickAdd } from '../components/path.tsx';
 import { Breadcrumb } from '../components/shell.tsx';
 import {
   QuickAdd,
@@ -34,7 +34,15 @@ import {
 } from '../components/ui.tsx';
 import { ApiError, del, get, patch, post } from '../lib/api.ts';
 import { CLOSED_STYLE, fmtDate, fmtMin, isClosed, STATUS_LABEL } from '../lib/format.ts';
-import { toast, useAction, useDomainLookup, useLeaveDeleted, useMe, useSettings } from '../lib/hooks.ts';
+import {
+  toast,
+  toastCreated,
+  useAction,
+  useDomainLookup,
+  useLeaveDeleted,
+  useMe,
+  useSettings,
+} from '../lib/hooks.ts';
 import type {
   MetaObjective,
   Objective,
@@ -352,7 +360,7 @@ export function ObjectivePanel({
       onSuccess: (copy) => {
         setCopying(false);
         onClose();
-        toast(`Copie créée : « ${copy.title} ».`);
+        toastCreated(`Copie créée : « ${copy.title} ».`, { to: `/objectifs/${copy.id}` });
         leave(`/objectifs/${objective!.id}`, `/objectifs/${copy.id}`);
       },
     },
@@ -736,8 +744,14 @@ export function MetaPanel({
     () =>
       meta
         ? patch(`/meta-objectives/${meta.id}`, { title, horizonDate: horizonDate || null, status, ...extra })
-        : post('/meta-objectives', { title, horizonDate: horizonDate || null, ...extra }),
-    { onSuccess: onClose, toast: meta ? 'Méta-objectif enregistré.' : 'Méta-objectif créé.' },
+        : post<MetaObjective>('/meta-objectives', { title, horizonDate: horizonDate || null, ...extra }),
+    {
+      onSuccess: (r) => {
+        onClose();
+        if (meta) toast('Méta-objectif enregistré.');
+        else toastCreated('Méta-objectif créé.', { to: `/meta-objectifs/${(r as MetaObjective).id}` });
+      },
+    },
   );
   const close = () => {
     if (
@@ -1136,7 +1150,8 @@ export function ObjectivePage({ id }: { id: string }) {
         onSave={(text, done) => saveDescription.mutate(text, { onSuccess: done })}
       />
       <div className="flex flex-wrap gap-6 items-start">
-        <section className="card overflow-hidden min-w-0" style={{ flex: '999 1 560px' }}>
+        {/* No overflow-hidden: the list of « Rattacher un projet existant » opens over the bottom edge. */}
+        <section className="card min-w-0" style={{ flex: '999 1 560px' }}>
           <div
             className="flex justify-between items-baseline gap-3 flex-wrap"
             style={{ padding: '16px 20px', borderBottom: '1px solid var(--divider-2)' }}
@@ -1183,8 +1198,12 @@ export function ObjectivePage({ id }: { id: string }) {
               ))}
             </SortableContext>
           </DndContext>
-          <div style={{ padding: '12px 16px', background: 'var(--surface-2)' }}>
+          <div
+            className="flex flex-col gap-2"
+            style={{ padding: '12px 16px', background: 'var(--surface-2)', borderRadius: '0 0 12px 12px' }}
+          >
             <PathQuickAdd objectiveId={id} path={path.data} inputRef={addInput} />
+            <PathAttach objectiveId={id} />
           </div>
         </section>
         <aside className="flex flex-col gap-4 min-w-0" style={{ flex: '1 1 340px' }}>

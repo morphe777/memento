@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
 import { ApiError, get } from '../lib/api.ts';
-import { toast } from '../lib/hooks.ts';
+import { toastCreated } from '../lib/hooks.ts';
 import type { MetaObjective, Objective, ProjectDetail, Resource } from '../lib/types.ts';
 import { MetaPanel, ObjectivePanel } from './objectives.tsx';
 import { NewProjectPanel, ProjectEditPanel } from './projects.tsx';
@@ -90,7 +90,7 @@ export function PlanEditors({
           metas={metas.data}
           onClose={onClose}
           defaults={{ quarter: editing.quarter, metaObjectiveId: editing.metaObjectiveId }}
-          onCreated={(o) => toast(`Objectif « ${o.title} » créé.`)}
+          onCreated={(o) => toastCreated(`Objectif « ${o.title} » créé.`, { to: `/objectifs/${o.id}` })}
         />
       ) : null;
     case 'newProject':

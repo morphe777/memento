@@ -19,7 +19,6 @@ export const settingsSchema = z.object({
   'budget.weekly_min': z.number().int().min(0).max(10_080),
   'experience.target': z.number().int().min(0).max(50),
   'experience.badge_color': z.string().regex(/^#[0-9A-Fa-f]{6}$/),
-  'ideas.purge_after_months': z.number().int().min(1).max(120),
   'engine.weights': z.object({
     value: z.number().min(0).max(10),
     urgency: z.number().min(0).max(10),
@@ -111,7 +110,6 @@ export const DEFAULT_SETTINGS: Settings = {
   'budget.weekly_min': 360, // CH-11
   'experience.target': 2, // R-02, per calendar month (D-154)
   'experience.badge_color': '#D9AE3C', // V-14
-  'ideas.purge_after_months': 12, // DM-87
   'engine.weights': { value: 1, urgency: 1, delay: 1, continuity: 1, age: 1 },
   'engine.bonus_count': 3, // WF-07
   'engine.consider_also_count': 3,

@@ -3,11 +3,12 @@
 // avec l'IA » (same dialogue as D-70, one level up: projects instead of tasks).
 import { useQuery } from '@tanstack/react-query';
 import { type RefObject, useEffect, useRef, useState } from 'react';
-import { ApiError, get, post } from '../lib/api.ts';
+import { ApiError, get, patch, post } from '../lib/api.ts';
+import { STATUS_LABEL } from '../lib/format.ts';
 import { toast, useAction, useDomainLookup, useGroups } from '../lib/hooks.ts';
 import type { AiStatus, PathProject, Project } from '../lib/types.ts';
 import { StarIcon } from './ai.tsx';
-import { AiWait, Panel } from './ui.tsx';
+import { AiWait, Panel, SearchSelect } from './ui.tsx';
 
 const LAST_GROUPS = 'memento.lastGroupIds';
 
@@ -107,6 +108,35 @@ export function PathQuickAdd({
       />
       <GroupSelect value={groupId} onChange={setGroupId} />
     </form>
+  );
+}
+
+/** D-229: a project that has no objective yet (idea, ready, active or paused) joins the end of this path. */
+export function PathAttach({ objectiveId }: { objectiveId: string }) {
+  const dl = useDomainLookup();
+  const projects = useQuery({
+    queryKey: ['projects', 'attachable'],
+    queryFn: () => get<Project[]>('/projects?status=idea,ready,active,paused'),
+  });
+  const attach = useAction((id: string) => patch<Project>(`/projects/${id}`, { objectiveId }), {
+    onSuccess: (p) => toast(`« ${p.title} » rattaché, en fin de chemin.`),
+  });
+  const free = (projects.data ?? []).filter((p) => !p.objectiveId);
+  if (!free.length) return null;
+  return (
+    <SearchSelect
+      value=""
+      onChange={(v) => v && !attach.isPending && attach.mutate(v)}
+      ariaLabel="Rattacher un projet existant"
+      placeholder="Rattacher un projet existant…"
+      options={free
+        .sort((a, b) => a.title.localeCompare(b.title))
+        .map((p) => ({
+          value: p.id,
+          label: p.title,
+          hint: `${STATUS_LABEL[p.status]} · ${dl.name(p.domainIds[0])}`,
+        }))}
+    />
   );
 }
 

@@ -24,9 +24,9 @@ import {
 } from '../components/ui.tsx';
 import { get, post } from '../lib/api.ts';
 import { fmtDate, parisLocal, STATUS_LABEL } from '../lib/format.ts';
-import { useAction, useDomainLookup } from '../lib/hooks.ts';
+import { toastCreated, useAction, useDomainLookup } from '../lib/hooks.ts';
 import type { Living } from '../lib/souvenirs.ts';
-import type { ExperiencesPage as Data, Project, TaskDuration } from '../lib/types.ts';
+import type { ExperiencesPage as Data, Project, Task, TaskDuration } from '../lib/types.ts';
 import { SouvenirsJournal, type SouvenirsView } from './souvenirs.tsx';
 
 type Item = Data['lived'][number];
@@ -366,14 +366,19 @@ function LivedPanel({ onClose }: { onClose: () => void }) {
   });
   const save = useAction(
     () =>
-      post('/experiences/lived', {
+      post<Task>('/experiences/lived', {
         title: f.title.trim(),
         description: f.description,
         doneAt: f.doneAt,
         durationMin: f.durationMin,
         ...(f.projectId ? { projectId: f.projectId } : { domainId: f.domainId || null }),
       }),
-    { onSuccess: onClose, toast: 'Souvenir ajouté.' },
+    {
+      onSuccess: (t) => {
+        onClose();
+        toastCreated('Souvenir ajouté.', { task: t.id });
+      },
+    },
   );
   return (
     <Panel open onClose={onClose} title="J'ai vécu une expérience">

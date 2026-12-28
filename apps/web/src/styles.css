@@ -741,6 +741,12 @@ input[type="checkbox"] {
   letter-spacing: 0.1em;
   color: var(--nav-section);
 }
+/* More air between the sections on a computer: 16 px + 35 %. Not on an iPad, the menu has no room to spare. */
+@media (pointer: fine) {
+  .nav-block + .nav-block {
+    margin-top: 5.6px;
+  }
+}
 .nav-link:hover {
   background: color-mix(in srgb, var(--primary) 7%, transparent);
 }

@@ -698,6 +698,10 @@ export async function buildApp(opts: AppOptions) {
       r.post('/tasks/batch', { schema: { ...tag('Tâches'), body: D.taskBatchCreate } }, async (req) =>
         D.createTasks(ctx(req), req.body.projectId ?? null, req.body.tasks),
       );
+      // D-228: a pasted list, one task per line.
+      r.post('/tasks/lines', { schema: { ...tag('Tâches'), body: D.taskLinesCreate } }, async (req) =>
+        D.createTasksFromLines(ctx(req), req.body),
+      );
       r.patch(
         '/tasks/:id',
         { schema: { ...tag('Tâches'), params: D.idParam, body: D.taskPatch } },

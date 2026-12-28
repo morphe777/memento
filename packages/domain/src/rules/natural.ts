@@ -574,3 +574,17 @@ function cleanTitle(text: string, drop: boolean[]): string {
     t = t[0].toUpperCase() + t.slice(1);
   return t;
 }
+
+/** D-228: a pasted list, one task per line: empty lines skipped, list marks (-, *, •, 1., [ ]) removed. */
+export function splitTaskLines(text: string): string[] {
+  return text
+    .split(/\r?\n/)
+    .map((l) =>
+      l
+        .trim()
+        .replace(/^(?:[-*•–]|\d{1,3}[.)])(?:\s+|$)/, '')
+        .replace(/^\[[ xX]?\](?:\s+|$)/, '')
+        .trim(),
+    )
+    .filter(Boolean);
+}

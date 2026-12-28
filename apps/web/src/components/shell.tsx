@@ -5,6 +5,7 @@ import { Link, useNavigate, useRouterState } from '@tanstack/react-router';
 import { createContext, Fragment, type ReactNode, useContext, useEffect, useRef, useState } from 'react';
 import { get, post } from '../lib/api.ts';
 import {
+  closeToast,
   useAction,
   useDomainLookup,
   useIsPhone,
@@ -580,7 +581,7 @@ function Sidebar({
           </button>
         </div>
         {NAV.map((s) => (
-          <div key={s.section} className="flex flex-col gap-px">
+          <div key={s.section} className="nav-block flex flex-col gap-px">
             <div className="nav-section px-2 pb-1">{s.section}</div>
             {s.items
               .filter((i) => !i.more)
@@ -609,7 +610,7 @@ function Sidebar({
               ))}
           </div>
         ))}
-        <div className="flex flex-col gap-px">
+        <div className="nav-block flex flex-col gap-px">
           <button
             type="button"
             className="nav-section flex items-center gap-1.5 px-2 pb-1 border-0 bg-transparent cursor-pointer text-left"
@@ -1174,6 +1175,8 @@ function SearchPalette({ open, onClose }: { open: boolean; onClose: () => void }
 function Toasts() {
   const toasts = useToasts();
   const phone = useIsPhone();
+  const navigate = useNavigate();
+  const path = useRouterState({ select: (s) => s.location.pathname });
   return (
     <div
       className="fixed z-[60] flex flex-col gap-2"
@@ -1194,6 +1197,20 @@ function Toasts() {
           }}
         >
           {t.text}
+          {t.open && !('to' in t.open && t.open.to === path) && (
+            <button
+              type="button"
+              className="border-0 bg-transparent cursor-pointer font-semibold underline"
+              style={{ color: 'inherit', padding: '4px 0 4px 12px', fontSize: 'inherit' }}
+              onClick={() => {
+                closeToast(t.id);
+                if ('task' in t.open!) openTask(t.open.task);
+                else navigate({ to: t.open!.to });
+              }}
+            >
+              Ouvrir
+            </button>
+          )}
         </div>
       ))}
     </div>

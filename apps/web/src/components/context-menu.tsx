@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { del, get, patch, post, put } from '../lib/api.ts';
 import { fmtDateShort, fmtMonthName, nextMonthKey, parisLocal } from '../lib/format.ts';
-import { toast, useAction, useLeaveDeleted, useMe } from '../lib/hooks.ts';
+import { toast, toastCreated, useAction, useLeaveDeleted, useMe } from '../lib/hooks.ts';
 import type { Project, Task } from '../lib/types.ts';
 import { ConfirmDialog } from './ui.tsx';
 
@@ -276,8 +276,8 @@ function TaskItems({ t, onClose }: { t: Task; onClose: () => void }) {
         disabled={run.isPending}
         onClick={() =>
           run.mutate(async () => {
-            await post(`/tasks/${t.id}/duplicate`);
-            toast('Tâche dupliquée.');
+            const copy = await post<Task>(`/tasks/${t.id}/duplicate`);
+            toastCreated('Tâche dupliquée.', { task: copy.id });
           })
         }
       />
@@ -379,8 +379,8 @@ function ProjectItems({ p, onClose }: { p: Project; onClose: () => void }) {
         disabled={run.isPending}
         onClick={() =>
           run.mutate(async () => {
-            await post(`/projects/${p.id}/duplicate`, {});
-            toast('Projet dupliqué.');
+            const copy = await post<Project>(`/projects/${p.id}/duplicate`, {});
+            toastCreated('Projet dupliqué.', { to: `/projets/${copy.id}` });
           })
         }
       />
