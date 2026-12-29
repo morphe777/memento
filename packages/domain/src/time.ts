@@ -4,31 +4,29 @@ const DAY = 86_400_000;
 
 export const nowIso = (): string => new Date().toISOString();
 
+// Built once: creating a formatter costs far more than using it, and every task list formats hundreds of days.
+const DATE_FORMAT = new Intl.DateTimeFormat('en-CA', {
+  timeZone: TZ,
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
+const CLOCK_FORMAT = new Intl.DateTimeFormat('en-GB', {
+  timeZone: TZ,
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+});
+
 /** Calendar date in Europe/Paris for a given instant. */
-export function parisDate(at: Date = new Date()): string {
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone: TZ,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(at);
-}
+export const parisDate = (at: Date = new Date()): string => DATE_FORMAT.format(at);
 
 /** Date and HH:MM in Europe/Paris for a given instant. */
 export function parisClock(at: Date) {
-  const parts = Object.fromEntries(
-    new Intl.DateTimeFormat('en-GB', {
-      timeZone: TZ,
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-      hourCycle: 'h23',
-    })
-      .formatToParts(at)
-      .map((p) => [p.type, p.value]),
-  );
+  const parts = Object.fromEntries(CLOCK_FORMAT.formatToParts(at).map((p) => [p.type, p.value]));
   return { date: `${parts.year}-${parts.month}-${parts.day}`, time: `${parts.hour}:${parts.minute}` };
 }
 
@@ -176,5 +174,5 @@ export const frWeekRange = (key: string): string =>
 export function fmtMin(m: number): string {
   const a = Math.abs(Math.round(m));
   if (a < 60) return `${a} min`;
-  return a % 60 ? `${Math.floor(a / 60)} h ${a % 60}` : `${a / 60} h`;
+  return a % 60 ? `${Math.floor(a / 60)} h ${String(a % 60).padStart(2, '0')}` : `${a / 60} h`;
 }

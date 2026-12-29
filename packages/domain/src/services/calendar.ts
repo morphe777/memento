@@ -12,7 +12,8 @@ const { task, project, weekPlan, weekPlanItem } = schema;
 
 /** A range is at most a quarter seen as weeks (with the days of the grid around it). */
 export const CALENDAR_MAX_DAYS = 120;
-const MAX_OCCURRENCES = 60;
+/** A guard against an endless search only: the range asked is what bounds the occurrences (D-113). */
+const MAX_OCCURRENCES = 1000;
 
 export type CalendarKind = 'due' | 'done' | 'occurrence';
 
@@ -146,6 +147,7 @@ export function getCalendar(ctx: Ctx, from: string, to: string) {
         inArray(weekPlan.isoWeek, weeks),
         inArray(weekPlanItem.kind, ['week', 'bonus']),
         ne(task.status, 'cancelled'),
+        or(isNull(task.projectId), ne(project.status, 'abandoned')), // D-113
       ),
     )
     .all();

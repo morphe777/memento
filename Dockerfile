@@ -70,7 +70,7 @@ ENV NODE_ENV=production \
     MEMENTO_API_URL=http://127.0.0.1:4500/api/v1
 
 # uid 1000: files written in the /data bind mount belong to the host user.
-USER node
+USER 1000:1000
 EXPOSE 4500 4502
 VOLUME ["/data"]
 

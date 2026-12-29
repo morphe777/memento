@@ -17,6 +17,8 @@ export type PhotoSize = keyof typeof PHOTO_SIZES;
 const QUALITY: Record<PhotoSize, number> = { full: 82, medium: 80, thumb: 75 };
 /** A picture bigger than this is refused (the phone reduces to 2 560 px first: about 1 to 3 MB). */
 export const PHOTO_MAX_BYTES = 40 * 1024 * 1024;
+/** A picture with more pixels is refused: a small file can unfold to gigabytes of memory (phones: 12 to 50 Mpx). */
+export const PHOTO_MAX_PIXELS = 100_000_000;
 /** Above this many photos a souvenir shows a warning (no hard limit, EX-20). */
 export const PHOTO_WARN_COUNT = 30;
 
@@ -76,12 +78,16 @@ export interface ProcessedPhoto {
  * Turns an uploaded picture into the three WebP files (upright, no metadata). HEIC is refused: the phone converts
  * it (iOS does when it hands a photo to a web page or to the Shortcut), the prebuilt image library cannot read it.
  */
-export async function processPhoto(buf: Buffer): Promise<ProcessedPhoto> {
+export async function processPhoto(buf: Buffer | ProcessedPhoto): Promise<ProcessedPhoto> {
+  if (!Buffer.isBuffer(buf)) return buf; // already done on arrival (POST /captures)
   if (buf.length > PHOTO_MAX_BYTES)
     throw new DomainError('PHOTO_TOO_LARGE', 'Photo trop lourde (40 Mo au plus) : réduis-la avant l’envoi.');
   let format: string | undefined;
+  let pixels = 0;
   try {
-    format = (await sharp(buf).metadata()).format;
+    const m = await sharp(buf, { limitInputPixels: false }).metadata(); // the header only
+    format = m.format;
+    pixels = (m.width ?? 0) * (m.height ?? 0);
   } catch {
     format = undefined;
   }
@@ -90,6 +96,8 @@ export async function processPhoto(buf: Buffer): Promise<ProcessedPhoto> {
       'UNSUPPORTED_MEDIA',
       'Format non pris en charge : envoie la photo en JPEG, PNG ou WebP (le HEIC est converti par l’iPhone).',
     );
+  if (pixels > PHOTO_MAX_PIXELS)
+    throw new DomainError('PHOTO_TOO_LARGE', 'Photo trop grande (100 millions de pixels au plus).');
   const meta = await readExif(buf);
   const files = {} as Record<PhotoSize, Buffer>;
   let width = 0;

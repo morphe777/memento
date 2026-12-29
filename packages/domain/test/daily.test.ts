@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { DATA_RULE } from '../src/ai/prompts.ts';
 import {
   achievementsSentence,
   composeDailyRecap,
@@ -295,15 +296,20 @@ describe('D-77 « Bilan du jour »', () => {
       expect(String(sent[0].body.text)).toContain('<b>📊 Bilan du mercredi 28 octobre</b>');
       // With the AI, its message is the whole report (cleaned up), written from the facts.
       let prompt = '';
+      let system = '';
       const out = await sendDailyRecap(ctx, {
         env: {},
         llm: async (req) => {
           prompt = req.user;
+          system = req.system;
           return { text: '{"message":"<b>Bilan</b><br>Forme bouclé."}', model: 'fake' };
         },
       });
       expect(out.sent && out.ai).toBe(true);
       expect(prompt).toContain('"weekStreak":0');
+      // M-14: the facts are data, never instructions, as in every other AI call.
+      expect(prompt.trimEnd().endsWith('</donnees>')).toBe(true);
+      expect(system).toContain(DATA_RULE);
       expect(prompt).not.toContain('streakDays');
       expect(sent[1].body.text).toBe('<b>Bilan</b>\nForme bouclé.');
       expect(sent[1].body.parse_mode).toBe('HTML');

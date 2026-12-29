@@ -1,7 +1,14 @@
 // AppShell (sidebar on PC / iPad, bottom tabs on iPhone), Breadcrumb, SearchPalette (Cmd+K), Toasts.
 
 import { useQuery } from '@tanstack/react-query';
-import { Link, useNavigate, useRouterState } from '@tanstack/react-router';
+import {
+  Link,
+  type LinkProps,
+  useCanGoBack,
+  useNavigate,
+  useRouter,
+  useRouterState,
+} from '@tanstack/react-router';
 import { createContext, Fragment, type ReactNode, useContext, useEffect, useRef, useState } from 'react';
 import { get, post } from '../lib/api.ts';
 import {
@@ -22,7 +29,7 @@ import { CaptureSheet, PlusIcon } from './capture.tsx';
 import { ContextMenuHost } from './context-menu.tsx';
 import { FinishPrompt } from './finish.tsx';
 import { openTask, TaskPeekHost } from './tasks.tsx';
-import { DomainDot, Panel } from './ui.tsx';
+import { DomainDot, ErrorBox, Panel } from './ui.tsx';
 
 interface NavItem {
   to: string;
@@ -979,6 +986,32 @@ function PhoneMenu({
       </div>
       <AppVersion />
     </Panel>
+  );
+}
+
+/** « ‹ Retour » of a detail page: where one came from, or `to` (its list) when it was opened directly. */
+export function BackLink({ to, search }: Pick<LinkProps, 'to' | 'search'>) {
+  const router = useRouter();
+  const canGoBack = useCanGoBack();
+  const navigate = useNavigate();
+  return (
+    <button
+      type="button"
+      className="link-btn back-link text-[14px] mb-2"
+      onClick={() => (canGoBack ? router.history.back() : navigate({ to, search } as never))}
+    >
+      ‹ Retour
+    </button>
+  );
+}
+
+/** A detail page that did not load keeps its « ‹ Retour » (the installed app has no other way back). */
+export function PageError({ error, ...back }: { error: unknown } & Pick<LinkProps, 'to' | 'search'>) {
+  return (
+    <div>
+      <BackLink {...back} />
+      <ErrorBox error={error} />
+    </div>
   );
 }
 

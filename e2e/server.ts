@@ -1,5 +1,5 @@
 // H-16: the server the end-to-end tests talk to (started by Playwright `webServer`, see playwright.config.ts).
-// A fresh SQLite database in the system temp folder (never data/), the built web app, a fake AI, port 4530.
+// A fresh SQLite database in the system temp folder (never data/), the built web app, a fake AI, port 4530 (MEMENTO_E2E_PORT: several at once).
 import { mkdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -10,7 +10,7 @@ import { patchSettings, runDataMigrations, seed } from '../packages/domain/src/i
 import { E2E_LOGIN, E2E_PASSWORD, E2E_PORT } from './constants.ts';
 
 // A fixed folder, emptied at each start: a server stopped abruptly leaves nothing that piles up.
-const root = join(tmpdir(), 'memento-e2e');
+const root = join(tmpdir(), `memento-e2e-${E2E_PORT}`);
 rmSync(root, { recursive: true, force: true });
 const backupDir = join(root, 'backups');
 mkdirSync(backupDir, { recursive: true });

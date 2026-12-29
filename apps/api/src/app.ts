@@ -21,6 +21,7 @@ import {
 import { z } from 'zod';
 import { TOKEN_ROUTES, tokenAccess } from './access.ts';
 import * as A from './auth.ts';
+import { invalidMessage, notFoundMessage } from './messages.ts';
 import { PUBLIC_ROUTES, withContract } from './openapi.ts';
 import { registerSouvenirRoutes } from './souvenir-routes.ts';
 
@@ -75,8 +76,9 @@ declare module 'fastify' {
   }
 }
 
-/** M-20: the search words (`q`) never reach the logs. */
-export const maskQuery = (url: string) => url.replace(/([?&]q=)[^&]*/g, '$1***');
+/** M-20: the search words (`q`) and the positions (coordinates, map tiles) never reach the logs. */
+export const maskQuery = (url: string) =>
+  url.replace(/([?&](?:q|lat|lng|near)=)[^&]*/g, '$1***').replace(/(\/map\/tiles\/)[^?]*/, '$1***');
 
 export async function buildApp(opts: AppOptions) {
   const app = Fastify({
@@ -126,7 +128,7 @@ export async function buildApp(opts: AppOptions) {
   const { db, sqlite } = opts;
   app.decorateRequest('principal', null);
 
-  app.addHook('onSend', async (_req, reply) => {
+  app.addHook('onSend', async (req, reply) => {
     reply.header('X-Content-Type-Options', 'nosniff');
     reply.header('X-Frame-Options', 'DENY');
     reply.header('Referrer-Policy', 'same-origin');
@@ -134,6 +136,9 @@ export async function buildApp(opts: AppOptions) {
     reply.header('Content-Security-Policy', CSP);
     reply.header('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=()');
     if (opts.cookieSecure) reply.header('Strict-Transport-Security', 'max-age=31536000');
+    // Personal data never stays in the browser's disk cache; the photos and the tiles set their own (private).
+    if (req.routeOptions.url?.startsWith('/api/') && !reply.hasHeader('cache-control'))
+      reply.header('Cache-Control', 'no-store');
   });
 
   // Authentication for every /api/v1 route except login, health and the OpenAPI document.
@@ -152,7 +157,21 @@ export async function buildApp(opts: AppOptions) {
     if (!req.principal && SOFT.has(path)) return;
     if (!req.principal)
       return reply.code(401).send({ code: 'UNAUTHENTICATED', message: 'Connexion requise.' });
-    if (req.principal.kind !== 'token') return;
+    if (req.principal.kind !== 'token') {
+      // D-233: a session writes from the interface only, never from a page of another site, even of the same domain
+      // (which the strict cookie lets through). Browsers say it in Sec-Fetch-Site over HTTPS only; over plain HTTP,
+      // the origin of the page is compared with the address asked. Neither = not a browser.
+      const site = req.headers['sec-fetch-site'];
+      const origin = req.headers.origin;
+      const elsewhere = site
+        ? site === 'same-site' || site === 'cross-site'
+        : !!origin && (!URL.canParse(origin) || new URL(origin).hostname !== req.hostname);
+      if (req.method !== 'GET' && elsewhere)
+        return reply
+          .code(403)
+          .send({ code: 'OTHER_SITE', message: 'Action refusée : elle vient d’un autre site.' });
+      return;
+    }
     // H-03: a token reaches only the routes of the list (access.ts), a read token only their `read` ones.
     const access = tokenAccess(req.method, path);
     if (!access)
@@ -179,9 +198,11 @@ export async function buildApp(opts: AppOptions) {
     if (err instanceof D.ProviderError) return reply.code(503).send({ code: err.code, message: err.message });
     // A body read by hand (multipart capture) and refused by its schema.
     if (err instanceof z.ZodError)
-      return reply
-        .code(400)
-        .send({ code: 'VALIDATION_ERROR', message: 'Requête invalide', details: err.issues });
+      return reply.code(400).send({
+        code: 'VALIDATION_ERROR',
+        message: invalidMessage(err.issues[0]?.path ?? [], err.issues[0]?.message),
+        details: err.issues,
+      });
     // @fastify/multipart: a file over the limit.
     if ((err as { code?: string }).code === 'FST_REQ_FILE_TOO_LARGE')
       return reply.code(413).send({ code: 'PHOTO_TOO_LARGE', message: 'Photo trop lourde (40 Mo au plus).' });
@@ -190,7 +211,7 @@ export async function buildApp(opts: AppOptions) {
     if (err instanceof D.DomainError)
       return reply.code(422).send({ code: err.code, message: err.message, details: err.details });
     if (err instanceof D.NotFoundError)
-      return reply.code(404).send({ code: 'NOT_FOUND', message: `${err.entity} introuvable` });
+      return reply.code(404).send({ code: 'NOT_FOUND', message: notFoundMessage(err.entity) });
     // M-16: a unique name already taken (domain, group…) is a conflict, not a server error.
     if ((err as { code?: string }).code === 'SQLITE_CONSTRAINT_UNIQUE')
       return reply.code(409).send({ code: 'ALREADY_EXISTS', message: 'Ce nom existe déjà.' });
@@ -198,9 +219,14 @@ export async function buildApp(opts: AppOptions) {
     if (hasZodFastifySchemaValidationErrors(err) && err.validation.some((v) => v.message === D.DATE_MESSAGE))
       return reply.code(422).send({ code: 'INVALID_DATE', message: D.DATE_MESSAGE, details: err.validation });
     if (hasZodFastifySchemaValidationErrors(err)) {
-      return reply
-        .code(400)
-        .send({ code: 'VALIDATION_ERROR', message: 'Requête invalide', details: err.validation });
+      return reply.code(400).send({
+        code: 'VALIDATION_ERROR',
+        message: invalidMessage(
+          err.validation[0]?.instancePath.split('/').filter(Boolean) ?? [],
+          err.validation[0]?.message,
+        ),
+        details: err.validation,
+      });
     }
     if ((err as { statusCode?: number }).statusCode === 429)
       return reply
@@ -223,6 +249,8 @@ export async function buildApp(opts: AppOptions) {
     photosDir: opts.photosDir,
   });
   const today = () => D.parisDate(opts.now ? opts.now() : new Date());
+  // M-16: the Web Push key pair exists from the start (kept if there is one), so that reading it writes nothing.
+  D.pushPublicKey({ db, sqlite, actor: 'me' });
 
   await app.register(
     async (api) => {
@@ -363,7 +391,7 @@ export async function buildApp(opts: AppOptions) {
       });
       // D-66: the API key is typed in Configuration › IA; it is written here and never read back.
       r.put('/ai/key', { schema: { ...tag('IA'), body: D.aiKeyBody } }, async (req) =>
-        D.setAiKey(ctx(req), req.body.provider, req.body.key),
+        D.setAiKey(ctx(req), req.body.provider, req.body.key, req.body.baseUrl),
       );
       // D-66: connection test + model list, with the form's values (not yet saved).
       r.post('/ai/check', { schema: { ...tag('IA'), body: D.aiCheckBody } }, async (req) =>

@@ -387,7 +387,7 @@ function QuarterObjectives({ page }: { page: MonthPlanningPage }) {
       )}
       {focus.length > 0 && (
         <p className="m-0 text-[13px]" style={{ color: 'var(--text-faint)' }}>
-          Ordre d’urgence de Memento ; une étoile ★ fait passer un objectif n°1. Si tu ne peux pas tout faire
+          Ordre d’urgence de Mémento ; une étoile ★ fait passer un objectif n°1. Si tu ne peux pas tout faire
           : prends dans l’ordre.
         </p>
       )}
@@ -401,7 +401,9 @@ function QuarterObjectives({ page }: { page: MonthPlanningPage }) {
               <Link
                 to="/objectifs/$id"
                 params={{ id: o.id }}
-                className="font-medium text-[14px] flex-1 min-w-0"
+                className="font-medium text-[14px] min-w-0"
+                // Not enough room next to the dots: they go to the next line, the title keeps its width.
+                style={{ flex: '1 1 160px', overflowWrap: 'anywhere' }}
               >
                 {o.title}
               </Link>

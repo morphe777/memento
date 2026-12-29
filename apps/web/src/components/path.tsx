@@ -16,7 +16,9 @@ const LAST_GROUPS = 'memento.lastGroupIds';
 export function rememberGroups(ids: string[]) {
   try {
     localStorage.setItem(LAST_GROUPS, JSON.stringify(ids));
-  } catch {}
+  } catch {
+    // Storage refused (private browsing): the next project simply has no default group.
+  }
 }
 function lastGroups(): string[] {
   try {
@@ -93,7 +95,7 @@ export function PathQuickAdd({
       className="flex flex-wrap gap-2 items-center"
       onSubmit={(e) => {
         e.preventDefault();
-        if (!title.trim()) return;
+        if (!title.trim() || add.isPending) return;
         if (!groupId) return toast('Choisis un groupe : le domaine du projet s’en déduit.', 'error');
         add.mutate(title.trim());
       }}

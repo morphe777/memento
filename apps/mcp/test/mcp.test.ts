@@ -1,7 +1,7 @@
 import type { AddressInfo } from 'node:net';
 import { openDb, runMigrations } from '@memento/db';
 import { parisDate, seed } from '@memento/domain';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { buildApp } from '../../api/src/app.ts';
 import { createToken, setUserPassword } from '../../api/src/auth.ts';
 
@@ -50,7 +50,29 @@ afterAll(async () => {
   await api.close();
 });
 
+it('API unreachable: /mcp answers 503, not a wrong request', async () => {
+  const real = globalThis.fetch;
+  globalThis.fetch = ((url: string, init?: RequestInit) =>
+    String(url).startsWith(mcpUrl)
+      ? real(url, init)
+      : Promise.reject(new TypeError('fetch failed'))) as typeof fetch;
+  try {
+    expect((await rpc('tools/list', {})).status).toBe(503);
+  } finally {
+    globalThis.fetch = real;
+  }
+});
+
 describe('MCP L6', () => {
+  it('D-61 complete_task without actualMin checks the task', async () => {
+    const tool = async (name: string, args: unknown) => {
+      const { body } = await rpc('tools/call', { name, arguments: args });
+      const text = body.result.content[0].text;
+      return body.result.isError ? text : JSON.parse(text);
+    };
+    const made = await tool('add_inbox_task', { title: 'Arroser', durationMin: 15 });
+    expect(await tool('complete_task', { id: made.id })).toMatchObject({ task: { status: 'done' } });
+  });
   it('requires a bearer token', async () => {
     expect((await rpc('tools/list', {}, '')).status).toBe(401);
   });
@@ -245,6 +267,21 @@ describe('MCP L6', () => {
   });
 });
 
+describe('get_context follows the clock of Paris', () => {
+  it('on the 1st at 00:30 in Paris, the month projects are those of the new month', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-31T23:30:00Z'), shouldAdvanceTime: true });
+    const spy = vi.spyOn(globalThis, 'fetch');
+    try {
+      await rpc('tools/call', { name: 'get_context', arguments: {} });
+      const urls = spy.mock.calls.map((c) => String(c[0]));
+      expect(urls.find((u) => u.includes('/projects?'))).toContain('month=2027-01');
+    } finally {
+      spy.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+});
+
 describe('H-12 tools an AI can use safely', () => {
   type Tool = {
     name: string;
@@ -295,6 +332,15 @@ describe('H-12 tools an AI can use safely', () => {
 
   it('an unknown token is refused at once', async () => {
     expect((await rpc('tools/list', {}, 'not-a-token')).status).toBe(401);
+  });
+
+  it('D-146: a well-formed but unknown token, and a revoked one, are refused too, whatever the call', async () => {
+    const gone = createToken(testDb, 'gone', 'read_write');
+    await api.inject({ method: 'DELETE', url: `/api/v1/tokens/${gone.id}`, headers: { cookie } });
+    for (const t of ['mem_unknown', gone.token]) {
+      expect((await rpc('tools/list', {}, t)).status).toBe(401);
+      expect((await rpc('tools/call', { name: 'list_inbox', arguments: {} }, t)).status).toBe(401);
+    }
   });
 });
 

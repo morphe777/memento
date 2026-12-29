@@ -19,7 +19,7 @@ import {
 import { CSS } from '@dnd-kit/utilities';
 import { useQuery } from '@tanstack/react-query';
 import { Fragment, useEffect, useRef, useState } from 'react';
-import { del, get, patch, post, put } from '../lib/api.ts';
+import { changedFields, del, get, patch, post, put } from '../lib/api.ts';
 import { fmtDateShort, fmtMin, parisLocal, parseDuration, STATUS_LABEL } from '../lib/format.ts';
 import { toast, toastCreated, useAction, useDomainLookup, useGroups } from '../lib/hooks.ts';
 import type { Project, Resource, Task, TaskDetail, TaskDuration } from '../lib/types.ts';
@@ -37,6 +37,7 @@ import {
   ConfirmDialog,
   DateInput,
   Duration,
+  ErrorBox,
   ExperienceBadge,
   Field,
   Panel,
@@ -482,7 +483,7 @@ export function QuickAdd({
         className={compact ? 'flex gap-2 items-center' : 'flex flex-wrap gap-2 items-center'}
         onSubmit={(e) => {
           e.preventDefault();
-          if (title.trim()) add.mutate(title.trim());
+          if (title.trim() && !add.isPending) add.mutate(title.trim());
         }}
       >
         <TaskTitleField
@@ -623,10 +624,15 @@ export function TaskDrawer({ taskId, onClose }: { taskId: string | null; onClose
   });
   const t = q.data;
   if (!taskId) return null;
-  if (!t || t.id !== taskId)
+  // The form keeps what it starts with: never start it on the copy of the previous opening.
+  if (!t || t.id !== taskId || !q.isFetchedAfterMount)
     return (
       <Panel open onClose={onClose} title="Tâche">
-        <span style={{ color: 'var(--text-ghost)' }}>Chargement…</span>
+        {q.isError ? (
+          <ErrorBox error={q.error} />
+        ) : (
+          <span style={{ color: 'var(--text-ghost)' }}>Chargement…</span>
+        )}
       </Panel>
     );
   return <TaskForm key={t.id} t={t} onClose={onClose} />;
@@ -658,20 +664,18 @@ function TaskForm({ t, onClose }: { t: TaskDetail; onClose: () => void }) {
     ...(t.status === 'done' ? { actualMin } : {}), // D-61
     ...(t.status === 'done' && f.doneAt && f.doneAt !== doneAtBefore ? { doneAt: f.doneAt } : {}), // D-152
   });
-  const initial = useRef(JSON.stringify(body()));
-  const save = useAction((b: ReturnType<typeof body>) => patch(`/tasks/${t.id}`, b), {
+  const initial = useRef(body());
+  const save = useAction((b: Partial<ReturnType<typeof body>>) => patch(`/tasks/${t.id}`, b), {
     toast: 'Tâche enregistrée.',
   });
-  /** D-40: closing (click outside, ✕) saves the fields if they changed; Escape discards. */
+  /** D-40: closing (click outside, ✕) saves what changed, and stays open if it is refused; Escape discards. */
   const close = () => {
-    const b = body();
-    if (JSON.stringify(b) !== initial.current) {
-      if (!b.title.trim()) return toast('Le titre est obligatoire.', 'error');
-      if (f.actual.trim() && actualMin === null)
-        return toast('Temps réel illisible : écris par exemple 1h30, 4h ou 45min.', 'error');
-      save.mutate(b);
-    }
-    onClose();
+    const b = changedFields(body(), initial.current);
+    if (!Object.keys(b).length) return onClose();
+    if (!f.title.trim()) return toast('Le titre est obligatoire.', 'error');
+    if (f.actual.trim() && actualMin === null)
+      return toast('Temps réel illisible : écris par exemple 1h30, 4h ou 45min.', 'error');
+    if (!save.isPending) save.mutate(b, { onSuccess: onClose });
   };
   const complete = useAction(() => post(`/tasks/${t.id}/${t.status === 'done' ? 'uncomplete' : 'complete'}`));
   // D-119: add to / remove from the current week from the task itself.
@@ -692,8 +696,8 @@ function TaskForm({ t, onClose }: { t: TaskDetail; onClose: () => void }) {
   // D-174: like a project (D-109), the copy is made from what is saved: pending changes are saved first.
   const duplicate = useAction(
     async () => {
-      const b = body();
-      if (JSON.stringify(b) !== initial.current && b.title.trim()) await save.mutateAsync(b);
+      const b = changedFields(body(), initial.current);
+      if (Object.keys(b).length && f.title.trim()) await save.mutateAsync(b);
       return post<Task>(`/tasks/${t.id}/duplicate`);
     },
     {
@@ -705,7 +709,7 @@ function TaskForm({ t, onClose }: { t: TaskDetail; onClose: () => void }) {
   );
   const projects = useQuery({
     queryKey: ['projects', 'movable'],
-    queryFn: () => get<Project[]>('/projects?status=idea,active,paused'),
+    queryFn: () => get<Project[]>('/projects?status=idea,ready,active,paused'),
   });
   const move = useAction((projectId: string | null) => post(`/tasks/${t.id}/move`, { projectId }), {
     toast: 'Tâche déplacée.',
@@ -973,10 +977,20 @@ export function Resources({
       setUrl('');
     },
   });
-  const remove = useAction((id: string) => del(`/resources/${id}`));
+  const [removing, setRemoving] = useState<Resource | null>(null);
+  const remove = useAction((id: string) => del(`/resources/${id}`), { onSuccess: () => setRemoving(null) });
   return (
     <div className="flex flex-col gap-2 pt-2" style={{ borderTop: '1px solid var(--border)' }}>
       <div className="label-caps">Ressources</div>
+      <ConfirmDialog
+        open={!!removing}
+        title="Supprimer la ressource ?"
+        busy={remove.isPending}
+        onClose={() => setRemoving(null)}
+        onConfirm={() => removing && remove.mutate(removing.id)}
+      >
+        « {removing?.label} » sera retirée d'ici. Le lien ou le fichier lui-même ne change pas.
+      </ConfirmDialog>
       {resources.length > 0 && (
         <div className="flex flex-col">
           {resources.map((r) => (
@@ -985,7 +999,7 @@ export function Resources({
               <button
                 type="button"
                 className="btn btn-sm btn-ghost"
-                onClick={() => remove.mutate(r.id)}
+                onClick={() => setRemoving(r)}
                 aria-label={`Retirer ${r.label}`}
               >
                 ✕
@@ -998,7 +1012,7 @@ export function Resources({
         className="flex flex-wrap gap-2"
         onSubmit={(e) => {
           e.preventDefault();
-          if (url.trim()) add.mutate(undefined);
+          if (url.trim() && !add.isPending) add.mutate(undefined);
         }}
       >
         <input

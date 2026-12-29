@@ -1,6 +1,7 @@
 // D-203: one « Enregistrer » per Configuration tab, at the bottom and always visible. Each block of the tab tells
 // the bar what it changed and how to save it; the button saves them all, one after the other.
 import { useQueryClient } from '@tanstack/react-query';
+import { useBlocker } from '@tanstack/react-router';
 import {
   createContext,
   type MutableRefObject,
@@ -38,12 +39,18 @@ export function SaveBar({
   invalid?: boolean;
   onSave: () => void;
 }) {
+  // Like the draft of the Plan view (D-104): warn before leaving the tab with unsaved changes.
+  useBlocker({
+    shouldBlockFn: () =>
+      !window.confirm('Des réglages de cet onglet ne sont pas enregistrés. Quitter et les perdre ?'),
+    enableBeforeUnload: dirty,
+    disabled: !dirty,
+  });
   return (
     <div
-      className="flex items-center gap-3"
+      className="save-bar flex items-center gap-3"
       style={{
         position: 'sticky',
-        bottom: 0,
         zIndex: 5,
         padding: '10px 0',
         background: 'var(--bg)',

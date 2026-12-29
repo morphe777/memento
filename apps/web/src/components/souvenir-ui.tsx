@@ -415,8 +415,10 @@ export function PlacePicker({
       {expanded && (
         <div className="flex flex-col gap-1">
           <input
+            type="search"
             className="field-box"
             placeholder="Chercher un lieu par son nom…"
+            aria-label="Chercher un lieu par son nom"
             value={q}
             onChange={(e) => setQ(e.target.value)}
           />

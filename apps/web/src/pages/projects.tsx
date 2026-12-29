@@ -2,7 +2,7 @@
 
 import { DndContext, type DragEndEvent, useDraggable, useDroppable } from '@dnd-kit/core';
 import { useQuery } from '@tanstack/react-query';
-import { Link, useNavigate } from '@tanstack/react-router';
+import { Link, useNavigate, useRouter } from '@tanstack/react-router';
 import { useEffect, useRef, useState } from 'react';
 import { AiFill, type AiRequest, WithWand } from '../components/ai-fill.tsx';
 import { BreakdownButton } from '../components/breakdown.tsx';
@@ -12,7 +12,7 @@ import { CaptureSheet } from '../components/capture.tsx';
 import { EnviePanel } from '../components/envie.tsx';
 import { AiDescribe, DescriptionBlock, PencilIcon } from '../components/markdown.tsx';
 import { pathDefaultGroups, rememberGroups } from '../components/path.tsx';
-import { Breadcrumb, usePageFab } from '../components/shell.tsx';
+import { BackLink, Breadcrumb, PageError, usePageFab } from '../components/shell.tsx';
 import {
   GroupPicker,
   QuickAdd,
@@ -40,7 +40,7 @@ import {
   Tabs,
   useTableSort,
 } from '../components/ui.tsx';
-import { ApiError, del, get, patch, post, put } from '../lib/api.ts';
+import { ApiError, changedFields, del, get, patch, post, put } from '../lib/api.ts';
 import { fmtDate, fmtMin, fmtMonthName, nextMonthKey, STATUS_LABEL } from '../lib/format.ts';
 import {
   toast,
@@ -118,7 +118,7 @@ function ProjectLine({ p, muted, accent }: { p: Project; muted?: boolean; accent
       {!phone && (
         <span
           className="mono text-[12px] flex-none"
-          style={{ color: 'var(--text-faint)', width: 90, textAlign: 'right' }}
+          style={{ color: 'var(--text-faint)', minWidth: 90, textAlign: 'right', whiteSpace: 'nowrap' }}
         >
           {fmtMin(p.taskStats.doneMin)} / {fmtMin(p.taskStats.totalMin)}
         </span>
@@ -175,6 +175,7 @@ export function ProjectsPage({ groupe, vue, filtre }: { groupe?: string; vue?: V
     queryFn: () => get<Project[]>('/projects'),
     enabled: view === 'kanban',
   });
+  const shown = view === 'kanban' ? all : q;
   const groups = useGroups();
   const dl = useDomainLookup();
   const [creating, setCreating] = useState(false);
@@ -268,13 +269,14 @@ export function ProjectsPage({ groupe, vue, filtre }: { groupe?: string; vue?: V
         )}
       </div>
       {filtre !== 'a-completer' && <DomainFilter value={domainFilter} onChange={setDomainFilter} />}
-      {q.isError && <ErrorBox error={q.error} />}
-      {view === 'tree' && <ProjectTree projects={list} />}
-      {view === 'list' && <ProjectTable projects={list} />}
-      {view === 'kanban' && (
+      {shown.isError && <ErrorBox error={shown.error} />}
+      {shown.isLoading && <Loading />}
+      {view === 'tree' && q.data && <ProjectTree projects={list} />}
+      {view === 'list' && q.data && <ProjectTable projects={list} />}
+      {view === 'kanban' && all.data && (
         <Kanban
           showClosed={showClosed}
-          projects={(all.data ?? []).filter((p) => (!groupe || p.groupIds.includes(groupe)) && byDomain(p))}
+          projects={all.data.filter((p) => (!groupe || p.groupIds.includes(groupe)) && byDomain(p))}
         />
       )}
       <NewProjectPanel open={creating} onClose={() => setCreating(false)} defaultGroup={groupe} />
@@ -666,6 +668,12 @@ const waitingLine = (titles: (string | undefined)[]) => {
 
 export function ProjectPage({ id, tache, vue: vueParam }: { id: string; tache?: string; vue?: TaskView }) {
   const navigate = useNavigate();
+  const router = useRouter();
+  /** The task panel was opened from this page: closing it goes back to the entry before. */
+  const openedHere = useRef(false);
+  useEffect(() => {
+    if (!tache) openedHere.current = false;
+  }, [tache]);
   const phone = useIsPhone();
   const vue = phone && vueParam === 'kanban' ? undefined : vueParam;
   const board = useBoardTasks(id, !!vue);
@@ -690,19 +698,29 @@ export function ProjectPage({ id, tache, vue: vueParam }: { id: string; tache?: 
   const saveDescription = useAction((description: string) => patch(`/projects/${id}`, { description }), {
     toast: 'Description enregistrée.',
   });
-  if (q.isError) return <ErrorBox error={q.error} />;
+  if (q.isError && !q.data) return <PageError error={q.error} to="/projets" />;
   if (!q.data) return <Loading />;
   const p = q.data;
   const color = dl.color(p.domainIds[0]);
   const mainGroup = p.groups.find((g) => g.domainId === p.primaryDomainId) ?? p.groups[0];
-  const openTask = (tid: string) =>
-    navigate({ to: '/projets/$id', params: { id }, search: { tache: tid, vue } });
+  // The browser's « Précédent » closes the task panel; closing it goes back too, so that « ‹ Retour » of the page
+  // never opens it again.
+  const openTask = (tid: string) => {
+    if (!tache) openedHere.current = true;
+    navigate({ to: '/projets/$id', params: { id }, search: { tache: tid, vue }, replace: !!tache });
+  };
+  const closeTask = () => {
+    if (openedHere.current) router.history.back();
+    else navigate({ to: '/projets/$id', params: { id }, search: { vue }, replace: true });
+    openedHere.current = false;
+  };
   return (
     <div
       className="flex flex-col gap-5"
       style={{ borderTop: `3px solid ${color}`, paddingTop: 12, marginTop: -12 }}
     >
       <div>
+        <BackLink to="/projets" />
         <Breadcrumb
           items={[
             { label: 'Projets', to: '/projets' },
@@ -857,10 +875,7 @@ export function ProjectPage({ id, tache, vue: vueParam }: { id: string; tache?: 
         </aside>
       </div>
       {editing && <ProjectEditPanel p={p} open onClose={() => setEditing(false)} />}
-      <TaskDrawer
-        taskId={tache ?? null}
-        onClose={() => navigate({ to: '/projets/$id', params: { id }, search: { vue } })}
-      />
+      <TaskDrawer taskId={tache ?? null} onClose={closeTask} />
     </div>
   );
 }
@@ -1168,7 +1183,9 @@ function ProjectInfo({ p, onEdit }: { p: ProjectDetail; onEdit: () => void }) {
         <span>
           {p.sequenceMode === 'sequential' ? 'Séquentiel' : 'Parallèle'}
           {p.isFree ? ' · libre dans le chemin' : ''}
-          {p.monthFlag ? ` · ${p.monthBonus ? 'bonus' : 'projet'} du mois (${p.monthFlag})` : ''}
+          {p.monthFlag
+            ? ` · ${p.monthBonus ? 'bonus' : 'projet'} du mois (${fmtMonthName(p.monthFlag)})`
+            : ''}
         </span>,
         p.sequenceMode,
       )}
@@ -1208,7 +1225,7 @@ function ProjectActions({ p }: { p: ProjectDetail }) {
       )}
       {p.status === 'ready' && (
         <button type="button" className="btn btn-primary" onClick={() => makeMonth(false)}>
-          {p.monthFlag ? `Prévu pour ${p.monthFlag} · le faire ce mois-ci` : 'Projet du mois'}
+          {p.monthFlag ? `Prévu pour ${fmtMonthName(p.monthFlag)} · le faire ce mois-ci` : 'Projet du mois'}
         </button>
       )}
       {p.status === 'active' && (
@@ -1347,43 +1364,37 @@ export function ProjectEditPanel({
       groupIds.map((g) => groups.data?.find((x) => x.id === g)?.domainId).filter((x): x is string => !!x),
     ),
   ];
-  const snapshot = () => JSON.stringify({ f, groupIds, primary });
-  const initial = useRef(snapshot());
+  const initial = useRef({ f, groupIds, primary });
+  /** D-40: only what changed here is sent. */
+  const changes = () => ({
+    groups: groupIds.join() !== initial.current.groupIds.join() || primary !== initial.current.primary,
+    fields: changedFields(f, initial.current.f),
+  });
+  const changed = () => changes().groups || Object.keys(changes().fields).length > 0;
   const save = useAction(
     async () => {
-      const groupsChanged =
-        groupIds.join() !== p.groupIds.join() || (primary || null) !== (p.primaryDomainId ?? null);
+      const { groups: groupsChanged, fields } = changes();
       if (groupsChanged)
         await put(`/projects/${p.id}/groups`, {
           groupIds,
           primaryDomainId: domains.includes(primary) ? primary : null,
         });
-      return patch(`/projects/${p.id}`, {
-        title: f.title,
-        description: f.description,
-        successCriterion: f.successCriterion,
-        motive: f.motive,
-        startDate: f.startDate || null,
-        dueDate: f.dueDate || null,
-        objectiveId: f.objectiveId || null,
-        sequenceMode: f.sequenceMode,
-        isFree: f.isFree,
-        importance: f.importance,
-        recurrence: (f.recurrence || null) as Project['recurrence'],
-        shortName: f.shortName.trim() || null,
-        vaultPath: f.vaultPath.trim() || null,
-      });
+      // An emptied date, choice or short name is « none » for the API; the texts stay texts.
+      const nullable = ['startDate', 'dueDate', 'objectiveId', 'recurrence', 'shortName', 'vaultPath'];
+      const body = Object.entries(fields).map(([k, v]) => [
+        k,
+        nullable.includes(k) ? String(v).trim() || null : v,
+      ]);
+      if (body.length) await patch(`/projects/${p.id}`, Object.fromEntries(body));
     },
     { toast: 'Projet enregistré.' },
   );
   /** D-40: click outside / ✕ saves (if changed and valid), Escape discards. */
   const close = () => {
-    if (snapshot() !== initial.current) {
-      if (!f.title.trim()) return toast('Le titre est obligatoire.', 'error');
-      if (!groupIds.length) return toast('Au moins un groupe.', 'error');
-      save.mutate(undefined);
-    }
-    onClose();
+    if (!changed()) return onClose();
+    if (!f.title.trim()) return toast('Le titre est obligatoire.', 'error');
+    if (!groupIds.length) return toast('Au moins un groupe.', 'error');
+    if (!save.isPending) save.mutate(undefined, { onSuccess: onClose });
   };
   const leave = useLeaveDeleted();
   const remove = useAction(() => del(`/projects/${p.id}`), {
@@ -1396,8 +1407,7 @@ export function ProjectEditPanel({
   // D-109: the copy is made from what is saved, so pending changes are saved first; on its own page, the copy opens.
   const duplicate = useAction(
     async () => {
-      if (snapshot() !== initial.current && f.title.trim() && groupIds.length)
-        await save.mutateAsync(undefined);
+      if (changed() && f.title.trim() && groupIds.length) await save.mutateAsync(undefined);
       return post<Project>(`/projects/${p.id}/duplicate`, {});
     },
     {
@@ -1430,8 +1440,10 @@ export function ProjectEditPanel({
         label="Critère de succès (oui / non)"
         info={
           <>
-            Une phrase vérifiable par <b>oui ou non</b> à la fin du projet. Obligatoire pour promouvoir une
-            idée.
+            <span className="tip-p">
+              Une phrase vérifiable par <b>oui ou non</b> à la fin du projet.
+            </span>
+            <span className="tip-p">Obligatoire pour promouvoir une idée.</span>
           </>
         }
       >
@@ -1459,8 +1471,12 @@ export function ProjectEditPanel({
             label="Fin"
             info={
               <>
-                <b>Facultative</b> : le mois sert de limite au projet du mois. Avec deux dates, la fin suit le
-                début ; plus d'un mois d'écart : ✂ « à découper ».
+                <span className="tip-p">
+                  <b>Facultative</b> : le mois sert de limite au projet du mois.
+                </span>
+                <span className="tip-p">
+                  Avec deux dates, la fin suit le début ; plus d'un mois d'écart : ✂ « à découper ».
+                </span>
               </>
             }
           >
@@ -1686,7 +1702,7 @@ export function ProjectEditPanel({
         onConfirm={() => remove.mutate(undefined)}
       >
         <p className="m-0">
-          « {p.title} » et ses {p.taskStats.todo + p.taskStats.done} tâche(s) seront supprimés définitivement.
+          « {p.title} » et ses tâches ({p.taskStats.todo + p.taskStats.done}) seront supprimés définitivement.
           Les rapports déjà générés ne changent pas.
         </p>
         <p className="m-0 text-[13px]" style={{ color: 'var(--text-muted)' }}>
@@ -1749,6 +1765,7 @@ export function IdeasPage() {
         />
       </div>
       <DomainFilter value={domains} onChange={setDomains} />
+      {q.isError && <ErrorBox error={q.error} />}
       <div className="card overflow-x-auto">
         <table className="w-full border-collapse text-[14px]">
           <thead>
@@ -1836,6 +1853,7 @@ export function InboxPage({ tache }: { tache?: string }) {
           <QuickAdd projectId={null} placeholder="Capturer une tâche (Entrée)…" withSchedule />
         </div>
         {q.isLoading && <Loading />}
+        {q.isError && <ErrorBox error={q.error} />}
         {q.data && (
           <TaskList
             tasks={showDone ? [...q.data.open, ...q.data.doneThisMonth] : q.data.open}

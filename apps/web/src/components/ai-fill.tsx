@@ -107,7 +107,7 @@ export function AiFill({
           </span>
         )}
       </div>
-      {error != null && <ErrorBox error={error} />}
+      {error != null && <ErrorBox error={error} retry={false} />}
       {answer && !busy && (
         <div
           className="flex flex-col gap-3 text-[14px]"

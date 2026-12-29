@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync } from 'node:fs';
+import { chmodSync, closeSync, existsSync, mkdirSync, openSync, rmSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import Database from 'better-sqlite3';
@@ -61,17 +61,25 @@ export function describeDb(sqlite: Database.Database) {
 /**
  * H-19 / D-135: consistent copy of an open database (SQLite backup API, safe while the app writes) into
  * `destination`, as a single file (rollback journal: no -wal or -shm beside it), checked before it is returned.
+ * M-15: readable by its owner only from the first byte (it holds the stored AI keys).
  */
 export async function copyDb(sqlite: Database.Database, destination: string) {
-  await sqlite.backup(destination);
-  const copy = new Database(destination, { fileMustExist: true });
+  closeSync(openSync(destination, 'a', 0o600));
+  chmodSync(destination, 0o600);
   try {
-    copy.pragma('journal_mode = DELETE');
-    const info = describeDb(copy);
-    if (!info.ok) throw new Error(`copie invalide (${info.integrity})`);
-    return info;
-  } finally {
-    copy.close();
+    await sqlite.backup(destination);
+    const copy = new Database(destination, { fileMustExist: true });
+    try {
+      copy.pragma('journal_mode = DELETE');
+      const info = describeDb(copy);
+      if (!info.ok) throw new Error(`copie invalide (${info.integrity})`);
+      return info;
+    } finally {
+      copy.close();
+    }
+  } catch (e) {
+    rmSync(destination, { force: true }); // a failed copy must never take the place of a good one
+    throw e;
   }
 }
 

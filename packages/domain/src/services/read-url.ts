@@ -3,15 +3,74 @@
 // address is checked first (SSRF): http(s) only, a public address only (never the homelab network), at most 4
 // redirects (each one checked), 8 s, 3 MB of HTML. An unreadable page never blocks: the envie keeps the URL.
 import { lookup as dnsLookup } from 'node:dns/promises';
-import { isIP } from 'node:net';
+import { get as httpGet } from 'node:http';
+import { get as httpsGet } from 'node:https';
+import { BlockList, isIP } from 'node:net';
+import { brotliDecompressSync, gunzipSync, inflateSync } from 'node:zlib';
 import { DomainError } from '../errors.ts';
 import { parisDate } from '../time.ts';
 import { APP_VERSION } from '../version.ts';
 
-type Lookup = (host: string) => Promise<{ address: string }[]>;
-const deps: { lookup: Lookup } = {
+type Address = { address: string };
+type Lookup = (host: string) => Promise<Address[]>;
+type UrlGet = (
+  url: URL,
+  opts: { maxBytes: number; headers: Record<string, string> },
+  addresses: Address[],
+) => Promise<{ status: number; location: string | null; contentType: string; body: Buffer }>;
+
+/** Some sites compress without being asked to. The size limit holds for the unpacked page too. */
+function unpack(body: Buffer, encoding: string | undefined, maxOutputLength: number): Buffer {
+  const read = { gzip: gunzipSync, 'x-gzip': gunzipSync, deflate: inflateSync, br: brotliDecompressSync }[
+    encoding?.trim().toLowerCase() ?? ''
+  ];
+  return read && body.length ? read(body, { maxOutputLength }) : body;
+}
+
+/** One GET, connected to the addresses already checked: the name is never looked up a second time. */
+const pinnedGet: UrlGet = (url, opts, addresses) =>
+  new Promise((resolve, reject) => {
+    const all = addresses.map((a) => ({ address: a.address, family: isIP(a.address) }));
+    const req = (url.protocol === 'https:' ? httpsGet : httpGet)(
+      url,
+      {
+        agent: false,
+        headers: { ...opts.headers, 'accept-encoding': 'identity' },
+        signal: AbortSignal.timeout(8000),
+        lookup: (_host, o, cb) => (o.all ? cb(null, all) : cb(null, all[0].address, all[0].family)),
+      },
+      async (res) => {
+        try {
+          const status = res.statusCode ?? 0;
+          const location = res.headers.location ?? null;
+          const chunks: Buffer[] = [];
+          let size = 0;
+          if (status >= 300 && status < 400 && location) res.destroy();
+          else
+            for await (const chunk of res) {
+              size += chunk.length;
+              if (size > opts.maxBytes) throw unreadable('page trop lourde');
+              chunks.push(chunk);
+            }
+          const contentType = res.headers['content-type'] ?? '';
+          const body = unpack(Buffer.concat(chunks), res.headers['content-encoding'], opts.maxBytes);
+          resolve({ status, location, contentType, body });
+        } catch (e) {
+          reject(e);
+        }
+      },
+    );
+    req.on('error', reject);
+  });
+
+const deps: { lookup: Lookup; get: UrlGet } = {
   lookup: (host) => dnsLookup(host, { all: true }),
+  get: pinnedGet,
 };
+/** Tests: a fake network (no connection). */
+export function setUrlGet(fn: UrlGet | null) {
+  deps.get = fn ?? pinnedGet;
+}
 /** Tests: a fake resolver (no DNS). */
 export function setUrlLookup(fn: Lookup | null) {
   deps.lookup = fn ?? ((host) => dnsLookup(host, { all: true }));
@@ -19,34 +78,28 @@ export function setUrlLookup(fn: Lookup | null) {
 
 const unreadable = (why: string) => new DomainError('URL_UNREADABLE', `Page illisible : ${why}.`);
 
-/** Private, loopback, link-local, CGNAT, multicast… addresses: never fetched from the server. */
+const BLOCKED = new BlockList();
+for (const cidr of [
+  ...['0.0.0.0/8', '10.0.0.0/8', '100.64.0.0/10', '127.0.0.0/8', '169.254.0.0/16', '172.16.0.0/12'],
+  ...['192.0.0.0/24', '192.168.0.0/16', '198.18.0.0/15', '224.0.0.0/3'],
+]) {
+  const [net, bits] = cidr.split('/');
+  BLOCKED.addSubnet(net, Number(bits), 'ipv4');
+}
+// IPv6: only the public range, minus the forms that carry an IPv4 address (Teredo, 6to4).
+const PUBLIC_V6 = new BlockList();
+PUBLIC_V6.addSubnet('2000::', 3, 'ipv6');
+BLOCKED.addSubnet('2001::', 32, 'ipv6');
+BLOCKED.addSubnet('2002::', 16, 'ipv6');
+
+/** Private, loopback, link-local, CGNAT, multicast… addresses, however written: never fetched from the server. */
 export function isPrivateAddress(ip: string): boolean {
-  const v = ip.toLowerCase().replace(/^::ffff:/, '');
-  if (isIP(v) === 4) {
-    const [a, b] = v.split('.').map(Number);
-    return (
-      a === 0 ||
-      a === 10 ||
-      a === 127 ||
-      (a === 100 && b >= 64 && b <= 127) ||
-      (a === 169 && b === 254) ||
-      (a === 172 && b >= 16 && b <= 31) ||
-      (a === 192 && b === 168) ||
-      (a === 198 && (b === 18 || b === 19)) ||
-      a >= 224
-    );
-  }
-  return (
-    v === '::' ||
-    v === '::1' ||
-    v.startsWith('fc') ||
-    v.startsWith('fd') ||
-    v.startsWith('fe8') ||
-    v.startsWith('ff')
-  );
+  if (isIP(ip) === 4) return BLOCKED.check(ip, 'ipv4');
+  return isIP(ip) !== 6 || !PUBLIC_V6.check(ip, 'ipv6') || BLOCKED.check(ip, 'ipv6');
 }
 
-async function assertPublic(url: URL) {
+/** The public addresses of the URL (the only ones to connect to), or a refusal. */
+async function publicAddresses(url: URL): Promise<Address[]> {
   if (url.protocol !== 'http:' && url.protocol !== 'https:') throw unreadable('adresse non web');
   const host = url.hostname.replace(/^\[|\]$/g, '');
   if (host === 'localhost' || host.endsWith('.local') || host.endsWith('.lan') || host.endsWith('.internal'))
@@ -54,6 +107,7 @@ async function assertPublic(url: URL) {
   const addresses = isIP(host) ? [{ address: host }] : await deps.lookup(host).catch(() => []);
   if (!addresses.length) throw unreadable('site introuvable');
   if (addresses.some((a) => isPrivateAddress(a.address))) throw unreadable('adresse du réseau local');
+  return addresses;
 }
 
 /** Fetches a public URL (redirects followed by hand, each checked), with a size cap. */
@@ -63,44 +117,21 @@ export async function safeFetch(
 ): Promise<{ finalUrl: string; contentType: string; body: Buffer }> {
   let url = new URL(raw);
   for (let hop = 0; hop <= 4; hop++) {
-    await assertPublic(url);
-    let res: Response;
-    try {
-      res = await fetch(url, {
-        redirect: 'manual',
-        headers: {
-          'user-agent': `Mozilla/5.0 (compatible; Memento/${APP_VERSION}; personal app)`,
-          accept: opts.accept,
-          'accept-language': 'fr-FR,fr;q=0.9,en;q=0.5',
-        },
-        signal: AbortSignal.timeout(8000),
-      });
-    } catch {
-      throw unreadable('site injoignable');
-    }
-    if (res.status >= 300 && res.status < 400 && res.headers.get('location')) {
-      url = new URL(res.headers.get('location')!, url);
+    const addresses = await publicAddresses(url);
+    const headers = {
+      'user-agent': `Mozilla/5.0 (compatible; Memento/${APP_VERSION}; personal app)`,
+      accept: opts.accept,
+      'accept-language': 'fr-FR,fr;q=0.9,en;q=0.5',
+    };
+    const res = await deps.get(url, { maxBytes: opts.maxBytes, headers }, addresses).catch((e: unknown) => {
+      throw e instanceof DomainError ? e : unreadable('site injoignable');
+    });
+    if (res.status >= 300 && res.status < 400 && res.location) {
+      url = new URL(res.location, url);
       continue;
     }
-    if (!res.ok) throw unreadable(`réponse ${res.status}`);
-    const reader = res.body?.getReader();
-    const chunks: Uint8Array[] = [];
-    let size = 0;
-    while (reader) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      size += value.length;
-      if (size > opts.maxBytes) {
-        await reader.cancel();
-        throw unreadable('page trop lourde');
-      }
-      chunks.push(value);
-    }
-    return {
-      finalUrl: url.toString(),
-      contentType: res.headers.get('content-type') ?? '',
-      body: Buffer.concat(chunks),
-    };
+    if (res.status < 200 || res.status >= 300) throw unreadable(`réponse ${res.status}`);
+    return { finalUrl: url.toString(), contentType: res.contentType, body: res.body };
   }
   throw unreadable('trop de redirections');
 }
@@ -141,16 +172,31 @@ const ENTITIES: Record<string, string> = {
 };
 export const decodeEntities = (s: string) =>
   s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e: string) => {
-    if (e[0] === '#')
-      return String.fromCodePoint(
-        e[1].toLowerCase() === 'x' ? Number.parseInt(e.slice(2), 16) : Number(e.slice(1)),
-      );
+    if (e[0] === '#') {
+      const n = e[1].toLowerCase() === 'x' ? Number.parseInt(e.slice(2), 16) : Number(e.slice(1));
+      return n <= 0x10ffff ? String.fromCodePoint(n) : m; // not a character: left as written
+    }
     return ENTITIES[e] ?? ENTITIES[e.toLowerCase()] ?? m;
   });
 
+/**
+ * The parts of the page from `open` to the next `close`, read in one pass: an unclosed tag ends the reading, so a
+ * page of 3 MB full of them does not block the server.
+ */
+function* between(html: string, open: RegExp, close: RegExp): Generator<string> {
+  const from = new RegExp(open, 'gi');
+  const to = new RegExp(close, 'gi');
+  for (let m = from.exec(html); m; m = from.exec(html)) {
+    to.lastIndex = from.lastIndex;
+    if (!to.exec(html)) return;
+    yield html.slice(m.index, to.lastIndex);
+    from.lastIndex = to.lastIndex;
+  }
+}
+
 function metaTags(html: string): Record<string, string> {
   const out: Record<string, string> = {};
-  for (const tag of html.match(/<meta\b[^>]*>/gi) ?? []) {
+  for (const tag of between(html, /<meta\b/, />/)) {
     const attr = (n: string) =>
       tag
         .match(new RegExp(`\\b${n}\\s*=\\s*("([^"]*)"|'([^']*)'|([^\\s>]+))`, 'i'))
@@ -174,11 +220,11 @@ function jsonLdNodes(html: string): Json[] {
       if (o['@type']) nodes.push(o);
     }
   };
-  for (const m of html.matchAll(
-    /<script[^>]*type\s*=\s*["']?application\/ld\+json["']?[^>]*>([\s\S]*?)<\/script>/gi,
-  )) {
+  for (const block of between(html, /<script\b/, /<\/script>/)) {
+    const start = block.indexOf('>') + 1;
+    if (!/type\s*=\s*["']?application\/ld\+json/i.test(block.slice(0, start))) continue;
     try {
-      walk(JSON.parse(m[1].trim()));
+      walk(JSON.parse(block.slice(start, -'</script>'.length).trim()));
     } catch {
       // A broken JSON-LD block is skipped: the Open Graph tags still pre-fill the envie (CE-31).
     }
@@ -216,7 +262,8 @@ export interface ParsedPlace {
 function placeOf(x: unknown): ParsedPlace | null {
   if (!x) return null;
   if (typeof x === 'string') return { name: str(x), lat: null, lng: null, address: '', city: '' };
-  const o = (Array.isArray(x) ? x[0] : x) as Json;
+  const o = (Array.isArray(x) ? x[0] : x) as Json | undefined;
+  if (!o) return null;
   const a = o.address;
   const addr = typeof a === 'string' ? { streetAddress: a } : ((a as Json | undefined) ?? {});
   const city = str(addr.addressLocality) ?? '';
@@ -266,10 +313,12 @@ export interface ParsedPage {
 /** Google Maps and Apple Plans links: a name and coordinates from the address itself (no page to read). */
 export function parseMapsUrl(raw: string): ParsedPlace | null {
   let u: URL;
+  let path: string;
   try {
     u = new URL(raw);
+    path = decodeURIComponent(u.pathname);
   } catch {
-    return null;
+    return null; // not an address, or badly encoded: read as an ordinary page
   }
   const host = u.hostname.replace(/^www\./, '');
   const num = (s: string | undefined | null) => (s && Number.isFinite(Number(s)) ? Number(s) : null);
@@ -281,7 +330,6 @@ export function parseMapsUrl(raw: string): ParsedPlace | null {
     /^(maps\.)?google\.[a-z.]+$/.test(host) &&
     (u.pathname.startsWith('/maps') || host.startsWith('maps.'))
   ) {
-    const path = decodeURIComponent(u.pathname);
     const name = path.match(/\/place\/([^/]+)/)?.[1]?.replace(/\+/g, ' ') ?? null;
     const precise = path.match(/!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/);
     const at = path.match(/@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/);
@@ -308,7 +356,8 @@ export function parseHtml(url: string, finalUrl: string, html: string): ParsedPa
   const nodes = jsonLdNodes(html);
   const event = nodes.find(isEvent);
   const placeNode = nodes.find(isPlace);
-  const titleTag = str(html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1]?.replace(/\s+/g, ' '));
+  const titleBlock: string | undefined = between(html, /<title\b/, /<\/title>/).next().value;
+  const titleTag = str(titleBlock?.replace(/^[^>]*>|<\/title>$/gi, '').replace(/\s+/g, ' '));
   const node = event ?? placeNode;
   const title = str(node?.name) ?? og['og:title'] ?? og['twitter:title'] ?? titleTag;
   const place = event ? placeOf(event.location) : placeNode ? placeOf(placeNode) : null;
@@ -376,8 +425,8 @@ export async function readUrl(url: string): Promise<ParsedPage & { error: string
       };
     if (!/html|xml/i.test(res.contentType) && res.contentType) return empty(res.finalUrl, 'URL_UNREADABLE');
     return { ...parseHtml(url, res.finalUrl, res.body.toString('utf8')), error: null };
-  } catch (e) {
-    if (e instanceof DomainError && e.code === 'URL_UNREADABLE') return empty(url, e.code);
-    throw e;
+  } catch {
+    // CE-31: whatever went wrong (network, redirect, malformed page), the envie is created with its link.
+    return empty(url, 'URL_UNREADABLE');
   }
 }

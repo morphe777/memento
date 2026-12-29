@@ -137,10 +137,10 @@ describe('D-175 Cap de la semaine', () => {
     expect(item.required).toEqual(['text', 'projectId']);
   });
 
-  it('written by hand: 2 lines at most, empty ones dropped', () => {
+  it('written by hand: one line per focus, 2 at most', () => {
     const ctx = makeCtx('2026-10-26T08:00:00.000Z');
     week(ctx);
-    expect(setWeekFocus(ctx, W, ['  Finir la **salle de bain** ', '', 'Compta', 'Trop'])).toMatchObject({
+    expect(setWeekFocus(ctx, W, ['  Finir la **salle de bain** ', 'Compta', 'Trop'])).toMatchObject({
       source: 'me',
       items: [
         { text: 'Finir la **salle de bain**', projectId: null },

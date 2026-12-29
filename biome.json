@@ -13,6 +13,7 @@
       "!**/migrations",
       "!maquettes",
       "!data",
+      "!.suivi",
       "!docs"
     ]
   },

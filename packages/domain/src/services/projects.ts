@@ -23,6 +23,7 @@ import { monthEnd, monthOf, parisDate, quarterOf, shiftQuarter } from '../time.t
 import {
   allDependencies,
   defaultDependsOn,
+  dependentsOf,
   releaseDependenciesOn,
   removeAllDependencies,
   rewriteChain,
@@ -357,6 +358,7 @@ export function createProject(ctx: Ctx, input: ProjectCreate) {
 export function updateProject(ctx: Ctx, id: string, patch: ProjectPatch) {
   return tx(ctx, () => {
     const before = getProject(ctx, id);
+    const waitingBefore = dependentsOf(ctx, id);
     if (patch.status !== undefined) assertStatusTransition(before.status, patch.status);
     if (patch.primaryDomainId)
       resolveProjectDomains(groupDomainsOf(ctx, before.groupIds), patch.primaryDomainId);
@@ -406,8 +408,9 @@ export function updateProject(ctx: Ctx, id: string, patch: ProjectPatch) {
       'project',
       id,
       patch.status && patch.status !== before.status ? `status_${patch.status}` : 'update',
-      before,
-      after,
+      // D-197: the projects that no longer wait for this one, for the undo to link them again.
+      { ...before, dependents: waitingBefore },
+      { ...after, dependents: dependentsOf(ctx, id) },
     );
     refreshObjectiveProgress(ctx, before.objectiveId);
     if (after.objectiveId !== before.objectiveId) refreshObjectiveProgress(ctx, after.objectiveId);

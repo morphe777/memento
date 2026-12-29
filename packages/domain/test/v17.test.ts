@@ -1,5 +1,6 @@
 // v1.7: D-192 « Prolonger au mois prochain » : a month project not finished keeps going next month.
 import { describe, expect, it } from 'vitest';
+import { proposeWithAi } from '../src/ai/propose.ts';
 import { getMonthPlanningPage } from '../src/services/month.ts';
 import {
   completeProject,
@@ -90,5 +91,22 @@ describe('D-192 extend a month project to the next month', () => {
     const c = project(ctx, 'C');
     extendProject(ctx, c.id, true);
     expect(updateProject(ctx, c.id, { status: 'paused' }).extendNextMonth).toBe(false);
+  });
+
+  it('the AI proposal of next month extends a running project, it does not move it', async () => {
+    const ctx = makeCtx(NOV);
+    const running = project(ctx, 'Salon');
+    const ready = project(ctx, 'Terrasse', null);
+    const llm = async () => ({
+      text: JSON.stringify({
+        summary: 's',
+        projects: [running, ready].map((p) => ({ id: p.id, reason: 'r' })),
+      }),
+      model: 'fake',
+    });
+    const { changes } = await proposeWithAi(ctx, 'month', '2026-12', llm as never);
+    const of = (id: string) => changes.find((c) => c.id === id);
+    expect(of(running.id)).toMatchObject({ extend: true });
+    expect(of(ready.id)?.extend).toBeUndefined();
   });
 });

@@ -18,7 +18,7 @@ export type Editing =
   /** D-104: from the toolbar (to the reserve) or from an objective frame (pre-filled, end of its path). */
   | { kind: 'newProject'; objectiveId?: string; objectiveTitle?: string };
 
-/** One panel at a time, fetched fresh: saving it refetches the plan, the draft in progress is kept (D-91). */
+/** One panel at a time, fetched fresh (never the copy of its previous opening): saving it refetches the plan, the draft in progress is kept (D-91). */
 export function PlanEditors({
   editing,
   domainIds,
@@ -57,11 +57,11 @@ export function PlanEditors({
   );
   switch (editing.kind) {
     case 'meta':
-      return meta.data && meta.data.id === id ? (
+      return meta.isFetchedAfterMount && meta.data?.id === id ? (
         <MetaPanel key={id} open meta={meta.data} onClose={onClose} footer={page('/meta-objectifs/$id')} />
       ) : null;
     case 'objective':
-      return objective.data && objective.data.id === id && metas.data ? (
+      return objective.isFetchedAfterMount && objective.data?.id === id && metas.data ? (
         <ObjectivePanel
           key={id}
           open
@@ -72,7 +72,7 @@ export function PlanEditors({
         />
       ) : null;
     case 'project':
-      return project.data && project.data.id === id ? (
+      return project.isFetchedAfterMount && project.data?.id === id ? (
         <ProjectEditPanel key={id} open p={project.data} onClose={onClose} footer={page('/projets/$id')} />
       ) : null;
     case 'newMeta':

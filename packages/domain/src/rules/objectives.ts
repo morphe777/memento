@@ -1,5 +1,5 @@
 import { DomainError } from '../errors.ts';
-import { fmtMin, isValidDate, isValidQuarter, quarterEnd, quarterOf } from '../time.ts';
+import { fmtMin, isValidDate, isValidQuarter, quarterEnd, quarterOf, quarterStart } from '../time.ts';
 
 /** RB-05 (DM-12): deadline mandatory and ≤ end of the objective's quarter. Returns the quarter. */
 export function checkObjectiveDeadline(deadline: string | null | undefined, quarter?: string | null): string {
@@ -15,6 +15,15 @@ export function checkObjectiveDeadline(deadline: string | null | undefined, quar
     );
   }
   return q;
+}
+
+/** RB-05: the other end of the quarter, checked when the deadline or the quarter changes. */
+export function checkDeadlineNotBefore(deadline: string, quarter: string): void {
+  if (deadline < quarterStart(quarter))
+    throw new DomainError(
+      'DEADLINE_BEFORE_QUARTER',
+      `La deadline doit tomber dans le trimestre, à partir du ${quarterStart(quarter)}.`,
+    );
 }
 
 export function checkCriticality(c: number): void {

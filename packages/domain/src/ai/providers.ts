@@ -7,7 +7,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { eq, schema } from '@memento/db';
 import { audit, type Ctx, tx } from '../context.ts';
 import { DomainError } from '../errors.ts';
-import type { Settings } from '../settings.ts';
+import { getSettings, type Settings } from '../settings.ts';
 import { DEFAULT_AI_PROMPTS } from './prompts.ts';
 
 export type AiProvider = Settings['ai.provider'];
@@ -152,33 +152,66 @@ type Env = Record<string, string | undefined>;
 export const SECRET_SETTING_PREFIX = 'secret.';
 const keyRow = (p: RealProvider) => `${SECRET_SETTING_PREFIX}ai.key.${p}`;
 
-export function getAiKey(ctx: Pick<Ctx, 'db'>, provider: AiProvider): string {
+/** M-15: the server the keys of a provider (typed, or of the environment) were saved for: they go nowhere else. */
+const homeRow = (p: RealProvider) => `${SECRET_SETTING_PREFIX}ai.url.${p}`;
+type AiServer = Pick<Settings, 'ai.provider' | 'ai.base_url'>;
+const serverOf = (s: AiServer, p: RealProvider) =>
+  ((s['ai.provider'] === p && s['ai.base_url']) || AI_PROVIDERS[p].baseUrl).replace(/\/+$/, '');
+
+function readText(ctx: Pick<Ctx, 'db'>, key: string): string | null {
+  const row = ctx.db.select().from(schema.setting).where(eq(schema.setting.key, key)).get();
+  return typeof row?.value === 'string' ? row.value : null;
+}
+
+/** The stored key ('' if none), or null when the URL is no longer its server: no key at all goes there. */
+export function getAiKey(ctx: Pick<Ctx, 'db'>, provider: AiProvider): string | null {
   if (provider === 'none') return '';
-  const row = ctx.db
-    .select()
-    .from(schema.setting)
-    .where(eq(schema.setting.key, keyRow(provider)))
-    .get();
-  return typeof row?.value === 'string' ? row.value : '';
+  const home = readText(ctx, homeRow(provider));
+  if (home !== null && home !== serverOf(getSettings(ctx), provider)) return null;
+  return readText(ctx, keyRow(provider)) ?? '';
+}
+
+/**
+ * M-15: called when the settings change (Configuration, import): notes the server used until now, once per
+ * provider, so that the keys do not follow a new URL. The keys themselves are never touched (D-66).
+ */
+export function keepAiServer(ctx: Pick<Ctx, 'db'>, before: AiServer, after: AiServer, imported = false) {
+  for (const p of [before['ai.provider'], after['ai.provider']]) {
+    if (p === 'none') continue;
+    const value = serverOf(before, p);
+    // « Autre »: the first URL typed in Configuration is the server of the environment key.
+    if (value || imported)
+      ctx.db
+        .insert(schema.setting)
+        .values({ key: homeRow(p), value })
+        .onConflictDoNothing()
+        .run();
+  }
 }
 
 /** Saves (or clears with an empty key) the API key of a provider. The journal records the change, not the key. */
-export function setAiKey(ctx: Ctx, provider: AiProvider, key: string) {
+export function setAiKey(ctx: Ctx, provider: AiProvider, key: string, baseUrl?: string) {
   if (provider === 'none') throw new DomainError('INVALID_SETTINGS', 'Choisis d’abord un fournisseur.');
   const value = key.trim();
   if (/\s/.test(value)) throw new DomainError('INVALID_SETTINGS', 'La clé ne doit pas contenir d’espace.');
   tx(ctx, () => {
-    const k = keyRow(provider);
-    if (!value) ctx.db.delete(schema.setting).where(eq(schema.setting.key, k)).run();
-    else
+    const write = (k: string, v: string) =>
       ctx.db
         .insert(schema.setting)
-        .values({ key: k, value })
+        .values({ key: k, value: v })
         .onConflictDoUpdate({
           target: schema.setting.key,
-          set: { value, updatedAt: new Date().toISOString() },
+          set: { value: v, updatedAt: new Date().toISOString() },
         })
         .run();
+    const k = keyRow(provider);
+    if (!value) ctx.db.delete(schema.setting).where(eq(schema.setting.key, k)).run();
+    else {
+      write(k, value);
+      const s =
+        baseUrl === undefined ? getSettings(ctx) : { 'ai.provider': provider, 'ai.base_url': baseUrl };
+      write(homeRow(provider), serverOf(s, provider));
+    }
     audit(ctx, 'setting', 'settings', 'update', null, {
       [`ai.key.${provider}`]: value ? 'saisie' : 'effacée',
     });
@@ -198,28 +231,32 @@ interface Conn {
   key: string;
 }
 
-function resolve(s: Settings, env: Env, storedKey: string) {
+function resolve(s: Settings, env: Env, storedKey: string | null) {
   const provider = s['ai.provider'];
   if (provider === 'none') return null;
   const preset = AI_PROVIDERS[provider];
   const baseUrl = (s['ai.base_url'] || preset.baseUrl).replace(/\/+$/, '');
   const model = s['ai.model'] || preset.defaultModel || '';
   // The key typed in Configuration › IA wins; then the provider's variable, then MEMENTO_AI_API_KEY.
-  const envKey = (preset.keyEnv ? env[preset.keyEnv] : undefined) || env.MEMENTO_AI_API_KEY || '';
+  // null (M-15): this URL is not the server of the keys, the environment's included.
+  const envKey =
+    storedKey === null ? '' : (preset.keyEnv && env[preset.keyEnv]) || env.MEMENTO_AI_API_KEY || '';
   const key = storedKey || envKey;
   const keySource = storedKey ? ('saisie' as const) : envKey ? ('env' as const) : null;
   return { provider, preset, baseUrl, model, key, keySource };
 }
 
 /** What Configuration › IA and the button show: is the AI usable, and if not, why. Never the key itself. */
-export function aiStatus(s: Settings, env: Env, storedKey = '') {
+export function aiStatus(s: Settings, env: Env, storedKey: string | null = '') {
   const r = resolve(s, env, storedKey);
   const missing = !r
     ? 'Aucun fournisseur choisi.'
     : !r.baseUrl
       ? 'URL du serveur non renseignée.'
       : r.preset.keyRequired && !r.key
-        ? 'Clé d’API non renseignée.'
+        ? storedKey === null
+          ? 'Nouvelle URL : ressaisis la clé d’API (elle ne part que vers le serveur où elle a été enregistrée).'
+          : 'Clé d’API non renseignée.'
         : !r.model
           ? 'Modèle non choisi.'
           : null;
@@ -259,7 +296,7 @@ function providerError(message: string): never {
   throw new DomainError('AI_PROVIDER_ERROR', `L'IA n'a pas pu répondre : ${message}`);
 }
 
-export function makeLlm(s: Settings, env: Env, storedKey = '', log: AiLog = stdoutLog): Llm {
+export function makeLlm(s: Settings, env: Env, storedKey: string | null = '', log: AiLog = stdoutLog): Llm {
   const r = resolve(s, env, storedKey);
   const status = aiStatus(s, env, storedKey);
   if (!r || !status.configured)
@@ -420,12 +457,17 @@ const perMillion = (perToken: string | undefined) => {
  * Checks the URL and key by listing the provider's models (GET /models), plus, for OpenRouter, the key's
  * credit (GET /key). OpenRouter models that cannot return structured JSON are listed last.
  */
-export async function checkAi(input: AiCheckInput, env: Env, storedKey = '', saved?: Settings) {
+export async function checkAi(
+  input: AiCheckInput,
+  env: Env,
+  storedKey: string | null = '',
+  saved?: Settings,
+) {
   const s = { 'ai.provider': input.provider, 'ai.base_url': input.baseUrl ?? '', 'ai.model': '' } as Settings;
   const typed = input.key?.trim() ?? '';
   let r = resolve(s, env, typed || storedKey);
   // M-15: a stored or environment key only goes to the server it was saved for; another URL needs the key typed.
-  let otherServer = false;
+  let otherServer = !typed && storedKey === null;
   if (r && !typed) {
     const savedUrl = saved?.['ai.provider'] === input.provider ? saved['ai.base_url'] : '';
     const home = resolve({ ...s, 'ai.base_url': savedUrl }, {}, '');

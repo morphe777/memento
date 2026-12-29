@@ -16,6 +16,7 @@ import {
   createMetaObjective,
   createObjective,
   createProject,
+  createResource,
   createTask,
   deleteMetaObjective,
   deleteObjective,
@@ -907,6 +908,18 @@ describe('D-57 vider les données', () => {
     expect(getSettings(ctx)['month.max_projects']).toBe(5);
     expect(ctx.db.select().from(schema.report).all()).toHaveLength(1);
     expect(listChanges(ctx, { actor: 'me' }).length).toBeGreaterThan(1);
+  });
+
+  it('D-57: the groups that stay keep their links, the links of what is removed go', () => {
+    const ctx = makeCtx('2026-12-16T10:00:00Z');
+    const groupId = lookups(ctx).group('Travaux').id;
+    const taskId = createTask(ctx, { title: 'Poncer' }).id;
+    const link = { label: 'Notice', url: 'https://example.test/notice' };
+    createResource(ctx, { ownerType: 'group', ownerId: groupId, ...link });
+    createResource(ctx, { ownerType: 'task', ownerId: taskId, ...link });
+    expect(purgeData(ctx, { history: false }).counts.resourceLink).toBe(1);
+    const left = ctx.db.select().from(schema.resourceLink).all();
+    expect(left.map((l) => l.ownerId)).toEqual([groupId]);
   });
 
   it('with history, also empties week plans, reports and the journal (except the purge entry)', () => {

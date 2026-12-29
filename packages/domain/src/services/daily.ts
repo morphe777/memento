@@ -7,6 +7,7 @@
 // D-121: a report covers the 24 h between two reports (from the sending time of the day before), not the calendar day.
 import { and, eq, gte, inArray, schema } from '@memento/db';
 import { z } from 'zod';
+import { DATA_RULE, dataBlock } from '../ai/prompts.ts';
 import { parseJsonObject } from '../ai/propose.ts';
 import { getAiKey, type Llm, makeLlm, SECRET_SETTING_PREFIX } from '../ai/providers.ts';
 import { audit, type Ctx, ctxNow, tx } from '../context.ts';
@@ -268,8 +269,8 @@ export async function writeDailyReportWithAi(ctx: Ctx, facts: RecapFacts, llm: L
   const s = getSettings(ctx);
   const { text } = await llm({
     task: 'daily',
-    system: `${s['ai.prompt.daily']}\n\nRéponds uniquement par un objet JSON {"message": string} : message = le texte complet du message Telegram (HTML Telegram : <b>, <i>, <u>, <s>, <code>, <blockquote> ; retours à la ligne par \\n, pas de <br> ni de <p>).`,
-    user: `Écris le rapport du soir.\n\nDonnées Mémento (JSON, durées en minutes ; les tâches sont planifiées à la semaine, pas au jour ; done couvre period, les 24 h entre deux bilans, à cheval sur deux jours : ne dis pas « aujourd'hui » pour ces tâches ; aucune donnée de forme / énergie n'existe) :\n${JSON.stringify(
+    system: `${s['ai.prompt.daily']}\n\nRéponds uniquement par un objet JSON {"message": string} : message = le texte complet du message Telegram (HTML Telegram : <b>, <i>, <u>, <s>, <code>, <blockquote> ; retours à la ligne par \\n, pas de <br> ni de <p>).\n\n${DATA_RULE}`,
+    user: `Écris le rapport du soir.\n\nDonnées Mémento (JSON, durées en minutes ; les tâches sont planifiées à la semaine, pas au jour ; done couvre period, les 24 h entre deux bilans, à cheval sur deux jours : ne dis pas « aujourd'hui » pour ces tâches ; aucune donnée de forme / énergie n'existe) :\n${dataBlock(
       { ...facts, userContext: s['ai.instructions'].trim() || null },
     )}`,
     schema: z.toJSONSchema(AI_OUTPUT) as Record<string, unknown>,

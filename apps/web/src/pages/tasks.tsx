@@ -238,7 +238,7 @@ function BoardColumn({
         </InfoTip>
         {minutes > 0 && (
           <span className="mono text-[12px] ml-auto" style={{ color: 'var(--text-faint)' }}>
-            {Math.round((minutes / 60) * 10) / 10} h
+            {(Math.round((minutes / 60) * 10) / 10).toLocaleString('fr-FR')} h
           </span>
         )}
       </div>

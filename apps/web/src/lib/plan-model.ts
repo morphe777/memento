@@ -261,7 +261,7 @@ function unfree(d: Draft, ...ids: string[]) {
   for (const id of ids) if (d.projects[id]) d.projects[id].isFree = false;
 }
 
-/** Tirer A → B : B dépend de A. */
+/** Drag A → B: B depends on A. */
 export function link(d0: Draft, a: string, b: string): Draft {
   const d = clone(d0);
   const pb = d.projects[b];
@@ -293,7 +293,7 @@ function attach(d: Draft, id: string, objectiveId: string) {
   }
 }
 
-/** Lâcher sur la moitié droite de X : après X. */
+/** Drop on the right half of X: after X. */
 export function placeAfter(d0: Draft, id: string, x: string): Draft {
   const d = clone(d0);
   attach(d, id, d.projects[x].objectiveId!);
@@ -302,7 +302,7 @@ export function placeAfter(d0: Draft, id: string, x: string): Draft {
   return d;
 }
 
-/** Lâcher sur la moitié gauche de X : avant X. */
+/** Drop on the left half of X: before X. */
 export function placeBefore(d0: Draft, id: string, x: string): Draft {
   const d = clone(d0);
   attach(d, id, d.projects[x].objectiveId!);
@@ -323,7 +323,7 @@ export function placeFree(d0: Draft, id: string, objectiveId: string): Draft {
   return d;
 }
 
-/** Dans le cadre, hors projet : à la suite du dernier projet (DM-101), ou seul dans un objectif vide. */
+/** Inside the frame, off any project: after the last project (DM-101), or alone in an empty objective. */
 export function placeInObjective(d0: Draft, id: string, objectiveId: string): Draft {
   const d = clone(d0);
   const from = d.projects[id].objectiveId;
@@ -339,7 +339,7 @@ export function placeInObjective(d0: Draft, id: string, objectiveId: string): Dr
   return d;
 }
 
-/** Tirer du rond du méta vers P : point de départ (rattaché au premier objectif du méta s'il n'en a pas, Q-03). */
+/** Drag from the meta circle to P: starting point (attached to the first objective of the meta if it has none, Q-03). */
 export function makeStart(d0: Draft, id: string, metaId: string): Draft | null {
   const d = clone(d0);
   const p = d.projects[id];
@@ -356,7 +356,7 @@ export function makeStart(d0: Draft, id: string, metaId: string): Draft | null {
   return d;
 }
 
-/** Vers la réserve : détaché de l'objectif, dépendances retirées. */
+/** To the reserve: detached from its objective, dependencies removed. */
 export function detach(d0: Draft, id: string): Draft {
   const d = clone(d0);
   const p = d.projects[id];
@@ -367,7 +367,7 @@ export function detach(d0: Draft, id: string): Draft {
   return d;
 }
 
-/** En-tête d'objectif glissé : trimestre, méta-objectif (bande) et place dans la case. */
+/** Objective header dragged: quarter, meta-objective (band) and place in the cell. */
 export function moveObjective(
   d0: Draft,
   id: string,
@@ -396,7 +396,7 @@ export function moveObjective(
   return d;
 }
 
-/** En-tête glissé vers la réserve : détaché de son méta-objectif. */
+/** Header dragged to the reserve: detached from its meta-objective. */
 export function detachObjective(d0: Draft, id: string): Draft {
   const d = clone(d0);
   d.objectives[id].metaObjectiveId = null;
@@ -466,7 +466,15 @@ export function diff(base: Draft, d: Draft): { ops: PlanOp[]; changes: string[] 
     if (p.objectiveId !== b.objectiveId) {
       touched.add(p.id);
       if (!p.objectiveId) ops.push({ op: 'detachProject', projectId: p.id });
-      else ops.push({ op: 'attachProject', projectId: p.id, objectiveId: p.objectiveId, free: p.isFree });
+      else
+        ops.push({
+          op: 'attachProject',
+          projectId: p.id,
+          objectiveId: p.objectiveId,
+          free: p.isFree,
+          // DM-101: no default prerequisite, which could loop with a project put after this one; its own come last.
+          ...(p.isFree ? {} : { dependsOn: [] }),
+        });
       changes.push(`« ${p.title} » : ${where(base, b.objectiveId)} → ${where(d, p.objectiveId)}`);
     } else if (p.isFree !== b.isFree) {
       touched.add(p.id);
@@ -492,7 +500,7 @@ export function diff(base: Draft, d: Draft): { ops: PlanOp[]; changes: string[] 
     if (kept.length !== after.length)
       later.push({ op: 'setDependencies', projectId: p.id, dependsOn: after });
   }
-  // An attached project gets its whole list at the end (from the reserve, the API would apply DM-101 otherwise).
+  // An attached project gets its whole list at the end (attached with none, above).
   for (const p of attached) {
     const a = d.projects[p].dependsOn;
     for (const x of a.filter((y) => !base.projects[p].dependsOn.includes(y)))

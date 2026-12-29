@@ -46,6 +46,16 @@ test('a photo becomes a souvenir through the check screen', async ({ page }) => 
     .click({ position: { x: 20, y: 200 } });
   await expect(page.getByText(`« ${edited} »`)).toBeVisible();
 
+  // A photo is removed only once confirmed.
+  const remove = page.getByRole('button', { name: 'Retirer la photo' });
+  await remove.first().click();
+  const ask = page.getByRole('dialog').filter({ hasText: 'effacée définitivement' });
+  await ask.last().getByRole('button', { name: 'Annuler' }).click();
+  await expect(remove).toHaveCount(1);
+  await remove.first().click();
+  await ask.last().getByRole('button', { name: 'Supprimer', exact: true }).click();
+  await expect(remove).toHaveCount(0);
+
   // In the journal; the sheet's « ‹ Retour » comes back to it; then deleted.
   await page.goto('/experiences');
   await expect(page.getByText(`« ${edited} »`)).toBeVisible();

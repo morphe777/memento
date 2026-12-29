@@ -3,9 +3,10 @@
 import { describe, expect, it } from 'vitest';
 import { DATA_RULE, dataBlock } from '../src/ai/prompts.ts';
 import { proposeWithAi } from '../src/ai/propose.ts';
-import { checkAi, setAiKey } from '../src/ai/providers.ts';
+import { aiStatus, checkAi, getAiKey, setAiKey } from '../src/ai/providers.ts';
+import { exportData, importData } from '../src/services/export.ts';
 import { createTask } from '../src/services/tasks.ts';
-import { getSettings } from '../src/settings.ts';
+import { getSettings, patchSettings } from '../src/settings.ts';
 import { makeCtx } from './helpers.ts';
 
 describe('M-14 prompt injection', () => {
@@ -25,6 +26,58 @@ describe('M-14 prompt injection', () => {
 });
 
 describe('M-15 stored key and another URL', () => {
+  const ENV = { OPENROUTER_API_KEY: 'env-key' };
+  const OTHER = 'https://elsewhere.example/v1';
+  const usable = (ctx: ReturnType<typeof makeCtx>) => {
+    const s = getSettings(ctx);
+    return aiStatus(s, ENV, getAiKey(ctx, s['ai.provider'])).keySource;
+  };
+
+  it('a new URL, typed or imported, gets neither the stored key nor the environment one; the key is kept', () => {
+    for (const stored of [true, false]) {
+      const ctx = makeCtx();
+      patchSettings(ctx, { 'ai.provider': 'openrouter', 'ai.model': 'm' });
+      if (stored) setAiKey(ctx, 'openrouter', 'sk-or-stored');
+      const source = stored ? 'saisie' : 'env';
+      expect(usable(ctx)).toBe(source);
+      patchSettings(ctx, { 'ai.base_url': OTHER });
+      expect(usable(ctx)).toBeNull();
+      patchSettings(ctx, { 'ai.base_url': '' }); // back to its server: usable again
+      expect(usable(ctx)).toBe(source);
+      const file = JSON.parse(JSON.stringify(exportData(ctx)));
+      for (const r of file.tables.setting) if (r.key === 'ai.base_url') r.value = OTHER;
+      importData(ctx, file);
+      expect(getSettings(ctx)['ai.base_url']).toBe(OTHER);
+      expect(usable(ctx)).toBeNull();
+    }
+  });
+
+  it('« Autre » and its URL come from an import: the environment key does not go there', () => {
+    const file = JSON.parse(JSON.stringify(exportData(makeCtx())));
+    const rows = file.tables.setting as { key: string; value: unknown }[];
+    for (const [key, value] of [
+      ['ai.provider', 'custom'],
+      ['ai.base_url', OTHER],
+      ['ai.model', 'm'],
+    ]) {
+      const row = rows.find((r) => r.key === key);
+      if (row) row.value = value;
+      else rows.push({ ...rows[0], key: key as string, value });
+    }
+    const ctx = makeCtx();
+    importData(ctx, file);
+    const s = getSettings(ctx);
+    expect(s['ai.base_url']).toBe(OTHER);
+    expect(aiStatus(s, { MEMENTO_AI_API_KEY: 'env-key' }, getAiKey(ctx, 'custom')).keySource).toBeNull();
+  });
+
+  it('a key typed with its URL, then the settings saved (the order of the form): usable at once', () => {
+    const ctx = makeCtx();
+    setAiKey(ctx, 'custom', 'sk-typed', OTHER);
+    patchSettings(ctx, { 'ai.provider': 'custom', 'ai.base_url': `${OTHER}/`, 'ai.model': 'm' });
+    expect(getAiKey(ctx, 'custom')).toBe('sk-typed');
+  });
+
   it('the stored key is not sent to a URL other than the saved one', async () => {
     const ctx = makeCtx();
     setAiKey(ctx, 'openrouter', 'sk-or-stored');

@@ -186,6 +186,8 @@ export function logExperience(ctx: Ctx, input: ExperienceLived) {
       projectId: projectId ?? null,
       domainId: projectId ? null : domainId === undefined ? family : domainId,
     });
+    // D-202: created already done, it is not copied in the next occurrence of a recurring project.
+    ctx.db.update(schema.task).set({ loggedDone: true }).where(eq(schema.task.id, created.id)).run();
     return completeTask(ctx, created.id, { doneAt }).task;
   });
 }

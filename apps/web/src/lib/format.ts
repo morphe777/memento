@@ -3,7 +3,7 @@ export function fmtMin(m: number | null | undefined): string {
   if (m === null || m === undefined) return '—';
   const a = Math.abs(Math.round(m));
   if (a < 60) return `${a} min`;
-  return a % 60 ? `${Math.floor(a / 60)} h ${a % 60}` : `${a / 60} h`;
+  return a % 60 ? `${Math.floor(a / 60)} h ${String(a % 60).padStart(2, '0')}` : `${a / 60} h`;
 }
 export const fmtMinOrDash = (m: number) => (m ? fmtMin(m) : '—');
 

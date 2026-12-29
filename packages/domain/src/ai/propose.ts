@@ -25,6 +25,8 @@ export interface AiChange {
   kind?: 'week' | 'bonus';
   reason: string;
   durationMin?: number | null;
+  /** Month only (D-192): a project of the month before; it is extended (or no longer), never moved. */
+  extend?: true;
   /** Something that makes the change impossible or doubtful (unchecked by default in the panel). */
   warning?: string;
 }
@@ -249,9 +251,16 @@ export async function proposeWithAi(ctx: Ctx, scope: AiScope, period: string, ll
       title: string;
       gaps?: string[];
       remainingMin?: number;
+      running: boolean;
+      extended: boolean;
     }[]) {
       const pick = picked.get(p.id);
-      const base = { id: p.id, title: p.title, durationMin: p.remainingMin ?? null };
+      const base = {
+        id: p.id,
+        title: p.title,
+        durationMin: p.remainingMin ?? null,
+        ...(p.running || p.extended ? { extend: true as const } : {}),
+      };
       if (pick)
         changes.push({
           ...base,

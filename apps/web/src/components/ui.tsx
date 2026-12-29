@@ -1,7 +1,17 @@
 // Shared components, values copied from the validated mockups.
+import { useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { type CSSProperties, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import {
+  type CSSProperties,
+  type ReactNode,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { createPortal } from 'react-dom';
+import { ApiError } from '../lib/api.ts';
 import { fmtDateShort, fmtMin, isoWeekMonday } from '../lib/format.ts';
 import { useDomainLookup, useMe } from '../lib/hooks.ts';
 
@@ -30,7 +40,7 @@ export function TaskCheck({
       aria-pressed={done}
       onClick={onToggle}
       disabled={disabled}
-      className="relative flex-none p-0 grid place-items-center cursor-pointer"
+      className="task-check relative flex-none p-0 grid place-items-center cursor-pointer"
       style={{
         width: 26,
         height: 26,
@@ -443,10 +453,21 @@ export function Loading() {
   );
 }
 
-export function ErrorBox({ error }: { error: unknown }) {
+/** `retry`: the error comes from a page that did not load (not from an action). */
+export function ErrorBox({ error, retry = true }: { error: unknown; retry?: boolean }) {
+  const qc = useQueryClient();
+  const again = () => qc.refetchQueries({ predicate: (q) => q.state.status === 'error' });
   return (
-    <div className="card p-4 text-[14px]" style={{ color: 'var(--late-text)' }}>
+    <div
+      className="card p-4 text-[14px] flex flex-wrap items-center gap-3"
+      style={{ color: 'var(--late-text)' }}
+    >
       {(error as Error)?.message ?? 'Erreur'}
+      {retry && error instanceof ApiError && error.status >= 500 && (
+        <button type="button" className="btn btn-sm" onClick={again}>
+          Réessayer
+        </button>
+      )}
     </div>
   );
 }
@@ -473,9 +494,39 @@ export function StatusPill({
 const panelStack: number[] = [];
 let panelSeq = 0;
 
+const FOCUSABLE =
+  'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), summary, [tabindex]:not([tabindex="-1"])';
+
+/** The keyboard stays in the open panel: TAB on its last control goes to the first, and back. */
+function keepTabInside(e: React.KeyboardEvent<HTMLElement>) {
+  // A dialog opened over the panel is inside it: it handles its own keys.
+  if (e.key !== 'Tab' || (e.target as HTMLElement).closest('[role="dialog"]') !== e.currentTarget) return;
+  const all = [...e.currentTarget.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
+    (x) => x.tabIndex >= 0 && x.getClientRects().length > 0,
+  );
+  const [first, last] = [all[0], all.at(-1)];
+  if (!first || !last) return;
+  const from = document.activeElement;
+  if (e.shiftKey ? from === first || from === e.currentTarget : from === last) {
+    e.preventDefault();
+    (e.shiftKey ? last : first).focus();
+  }
+}
+
+/** Enter in a one-line field of an edit drawer (not in a form of its own, nor in a list with search). */
+const isLineEnter = (e: React.KeyboardEvent<HTMLElement>) =>
+  e.key === 'Enter' &&
+  !e.defaultPrevented &&
+  !e.nativeEvent.isComposing &&
+  e.target instanceof HTMLInputElement &&
+  ['text', 'number', 'url'].includes(e.target.type) &&
+  e.target.getAttribute('role') !== 'combobox' &&
+  !e.target.form &&
+  e.target.closest('[role="dialog"]') === e.currentTarget;
+
 /**
  * Side drawer (edits, D-40) or centred dialog (confirmations). Clicking outside or on ✕ calls `onClose`
- * (edit drawers save there); Escape calls `onCancel` (discard), which defaults to `onClose`.
+ * (edit drawers save there, and on Enter in a one-line field); Escape calls `onCancel` (discard), which defaults to `onClose`.
  */
 export function Panel({
   open,
@@ -498,6 +549,26 @@ export function Panel({
 }) {
   const cancel = useRef(onCancel ?? onClose);
   cancel.current = onCancel ?? onClose;
+  const box = useRef<HTMLDivElement>(null);
+  const titleId = useId();
+  // The focus enters the panel (the panel itself, not a field: no keyboard popping up on a phone), unless a
+  // field took it, and goes back where it was when the panel closes.
+  const opener = useRef<Element | null>(null);
+  if (!open) opener.current = null;
+  else opener.current ??= document.activeElement;
+  useEffect(() => {
+    if (!open) return;
+    let back = opener.current;
+    if (!box.current?.contains(document.activeElement)) {
+      back = document.activeElement;
+      box.current?.focus({ preventScroll: true });
+    }
+    return () => {
+      // Another panel took its place (loading, then the form): it has the focus.
+      if (document.activeElement?.closest('[role="dialog"]')) return;
+      if (back instanceof HTMLElement && back.isConnected) back.focus({ preventScroll: true });
+    };
+  }, [open]);
   useEffect(() => {
     if (!open) return;
     const id = ++panelSeq;
@@ -522,16 +593,28 @@ export function Panel({
     >
       <button
         type="button"
+        tabIndex={-1}
         aria-label="Fermer"
         className="absolute inset-0 border-0 cursor-default"
         style={{ background: 'rgba(20,20,18,0.28)' }}
         onClick={onClose}
       />
       <div
+        ref={box}
         role="dialog"
         aria-modal="true"
+        aria-labelledby={titleId}
+        tabIndex={-1}
+        onKeyDown={(e) => {
+          keepTabInside(e);
+          if (hint === SAVE_HINT && isLineEnter(e)) {
+            e.preventDefault(); // else the same key press clicks the button that gets the focus back
+            onClose();
+          }
+        }}
         className="relative flex flex-col overflow-hidden"
         style={{
+          outline: 'none',
           width: `min(${width}px, 100vw)`,
           background: 'var(--bg)',
           borderLeft: side ? '1px solid var(--border)' : undefined,
@@ -545,7 +628,9 @@ export function Panel({
           className="flex items-center justify-between gap-3 px-5 py-4"
           style={{ borderBottom: '1px solid var(--border)', background: 'var(--surface)' }}
         >
-          <div className="h2 min-w-0 truncate">{title}</div>
+          <div id={titleId} className="h2 min-w-0 truncate">
+            {title}
+          </div>
           <span className="flex items-center gap-3 flex-none">
             {hint && (
               <span className="panel-hint text-[12px]" style={{ color: 'var(--text-ghost)' }}>
@@ -604,7 +689,7 @@ export function InfoTip({ children }: { children: ReactNode; align?: 'left' | 'r
     <span
       ref={ref}
       role="button"
-      tabIndex={0}
+      tabIndex={-1} // a help is read on demand: TAB goes from field to field
       aria-label="Aide"
       aria-expanded={open}
       className="info-tip"

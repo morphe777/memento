@@ -437,7 +437,7 @@ function MonthGrid({
                 disabled={!p.length}
                 className="flex flex-col items-center gap-1 border-0 bg-transparent cursor-pointer"
                 style={{ padding: '8px 0', color: 'var(--text-faint)' }}
-                title={p.length ? `${p.length} tâche(s) prévue(s) cette semaine, sans jour` : undefined}
+                title={p.length ? `Prévues cette semaine, sans jour : ${p.length}` : undefined}
               >
                 <span className="mono text-[11px]">S{Number(iso.slice(6))}</span>
                 {p.length > 0 && (

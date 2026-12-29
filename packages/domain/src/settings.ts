@@ -2,6 +2,7 @@
 import { eq, schema } from '@memento/db';
 import { z } from 'zod';
 import { DEFAULT_AI_PROMPTS } from './ai/prompts.ts';
+import { keepAiServer } from './ai/providers.ts';
 import { audit, type Ctx, tx } from './context.ts';
 import { DomainError } from './errors.ts';
 import { isoDate } from './schemas.ts';
@@ -219,6 +220,7 @@ export function patchSettings(ctx: Ctx, patch: unknown): Settings {
         .run();
     }
     const after = getSettings(ctx);
+    keepAiServer(ctx, before, after); // M-15
     audit(ctx, 'setting', 'settings', 'update', before, after);
     return after;
   });

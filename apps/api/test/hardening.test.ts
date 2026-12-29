@@ -308,6 +308,39 @@ describe('C-06 impossible dates are refused', () => {
   });
 });
 
+describe('D-233 a session writes from the interface only', () => {
+  it('another site, even of the same domain, is refused; the interface, tokens and readings are not', async () => {
+    const s = await setup();
+    const login = await s.app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/login',
+      payload: { login: 'owner', password: 'correct horse battery' },
+    });
+    const cookie = `memento_session=${login.cookies.find((c) => c.name === 'memento_session')!.value}`;
+    const send = (method: 'GET' | 'POST', url: string, site: string | null, who: Record<string, string>) =>
+      s.app.inject({
+        method,
+        url: `/api/v1${url}`,
+        headers: { ...who, ...(site ? { 'sec-fetch-site': site } : {}) },
+        payload: method === 'POST' ? { title: 'T' } : undefined,
+      });
+    for (const site of ['same-site', 'cross-site']) {
+      const res = await send('POST', '/tasks', site, { cookie });
+      expect([res.statusCode, res.json().code]).toEqual([403, 'OTHER_SITE']);
+      expect((await send('GET', '/tasks', site, { cookie })).statusCode).toBe(200);
+      expect((await send('POST', '/tasks', site, bearer(s.write))).statusCode).toBe(200);
+    }
+    for (const site of ['same-origin', 'none', null])
+      expect((await send('POST', '/tasks', site, { cookie })).statusCode).toBe(200);
+    // Plain HTTP: no Sec-Fetch-Site, the origin of the page tells.
+    const from = async (origin: string) =>
+      (await send('POST', '/tasks', null, { cookie, host: 'app.example.test:4500', origin })).statusCode;
+    expect(await from('http://app.example.test:4500')).toBe(200);
+    expect(await from('http://other.example.test')).toBe(403);
+    expect(await from('null')).toBe(403);
+  });
+});
+
 describe('H-04 a write waits for a short lock instead of failing', () => {
   const dirs: string[] = [];
   afterAll(() => {
@@ -392,6 +425,14 @@ describe('H-01 the login rate limit ignores X-Forwarded-For unless the proxy is 
 });
 
 describe('H-02 security headers', () => {
+  it('the data of the API are never stored by the browser', async () => {
+    const { app, read } = await setup();
+    for (const url of ['/api/v1/tasks', '/api/v1/auth/me', '/%61pi/v1/domains']) {
+      const r = await app.inject({ method: 'GET', url, headers: bearer(read) });
+      expect([url, r.statusCode, r.headers['cache-control']]).toEqual([url, 200, 'no-store']);
+    }
+  });
+
   it('every answer carries the CSP, the front included; HSTS only behind HTTPS', async () => {
     const dist = mkdtempSync(join(tmpdir(), 'memento-web-'));
     writeFileSync(join(dist, 'index.html'), '<!doctype html><title>x</title>');
@@ -411,4 +452,17 @@ describe('H-02 security headers', () => {
     ).toBe('max-age=31536000');
     rmSync(dist, { recursive: true });
   });
+});
+
+it('a refused body names the field and the reason in French, an unknown element its French name', async () => {
+  const { app, write } = await setup();
+  const send = (method: 'POST' | 'PATCH', url: string, payload: object) =>
+    app.inject({ method, url: `/api/v1${url}`, headers: bearer(write), payload });
+  const refused = await send('POST', '/tasks', { title: 'Ranger', durationMin: 'x' });
+  expect(refused.statusCode).toBe(400);
+  expect(refused.json().code).toBe('VALIDATION_ERROR');
+  expect(refused.json().message).toMatch(/^Requête invalide : durée \(/);
+  const missing = await send('PATCH', '/tasks/7b1e6c1e-3f0a-4c5e-9d43-2f6f6f0e8a11', { title: 'Ranger' });
+  expect(missing.statusCode).toBe(404);
+  expect(missing.json()).toMatchObject({ code: 'NOT_FOUND', message: 'Tâche introuvable' });
 });

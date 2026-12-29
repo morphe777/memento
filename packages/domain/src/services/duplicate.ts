@@ -4,6 +4,7 @@
 // its path.
 import { and, asc, eq, inArray, schema } from '@memento/db';
 import { type Ctx, tx } from '../context.ts';
+import { quarterEnd, quarterOf } from '../time.ts';
 import { setProjectDependencies } from './dependencies.ts';
 import { createProject, getProject, getProjectRow, promoteProject } from './projects.ts';
 import { createObjective, getObjective, refreshObjectiveProgress } from './referential.ts';
@@ -121,7 +122,8 @@ export function duplicateObjective(
       smartTarget: o.smartTarget,
       smartCurrent: numeric ? '0' : '', // like a new occurrence (DM-108): starts at 0 / target
       criticality: o.criticality,
-      deadline: o.deadline,
+      // Entered before RB-05 refused it, a deadline earlier than the quarter goes to its end (D-48).
+      deadline: quarterOf(o.deadline) < o.quarter ? quarterEnd(o.quarter) : o.deadline,
       quarter: o.quarter,
       motive: o.motive,
     });

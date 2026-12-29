@@ -46,4 +46,18 @@ describe('M-20 observability', () => {
     expect(text).not.toContain('mot-secret');
     expect(maskQuery('/api/v1/search?limit=5&q=a%20b')).toBe('/api/v1/search?limit=5&q=***');
   });
+
+  it('a position never reaches the logs: coordinates, centre of a search, map tiles', async () => {
+    const { app, lines } = await start();
+    for (const url of [
+      '/places/nearby?lat=46.123&lng=3.456',
+      '/places/search?q=x&near=46.123,3.456',
+      '/map/tiles/12/2087/1456',
+    ])
+      await app.inject({ method: 'GET', url: `/api/v1${url}` }); // refused (401), logged all the same
+    const text = JSON.stringify(lines);
+    expect(text).toContain('/places/nearby?lat=***&lng=***');
+    expect(text).toContain('/map/tiles/***');
+    for (const secret of ['46.123', '3.456', '2087', '1456']) expect(text).not.toContain(secret);
+  });
 });

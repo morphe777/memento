@@ -8,7 +8,7 @@ import { parseJsonObject } from '../ai/propose.ts';
 import type { Llm } from '../ai/providers.ts';
 import { audit, type Ctx, ctxNowIso, newId, tx } from '../context.ts';
 import { DomainError } from '../errors.ts';
-import { capOutdated, nextPins, rankFocus } from '../rules/focus.ts';
+import { capOutdated, nextPins, rankedLines, rankFocus, shownCap } from '../rules/focus.ts';
 import { getSettings, patchSettings } from '../settings.ts';
 import { getMonthPlanningPage } from './month.ts';
 
@@ -56,7 +56,7 @@ export function getMonthFocusBoard(ctx: Ctx, month: string) {
   const cap = f.row?.cap ?? null;
   const capLine = (id: string, rank: number) =>
     cap?.items.find((i) => i.objectiveId === id)?.text ??
-    (cap?.items[rank - 1] && !cap.items[rank - 1]!.objectiveId ? cap.items[rank - 1]!.text : null);
+    (cap?.items[rank - 1] && !cap.items[rank - 1]!.objectiveId ? cap.items[rank - 1]!.text || null : null);
   return {
     month,
     count: f.count,
@@ -68,7 +68,7 @@ export function getMonthFocusBoard(ctx: Ctx, month: string) {
       out: r.out,
       capLine: r.focus ? capLine(r.item.id, r.rank) : null,
     })),
-    cap: cap && { ...cap, outdated: capOutdated(cap.top, f.top) },
+    cap: cap && { ...shownCap(cap), outdated: capOutdated(cap.top, f.top) },
     toWrite: !cap && f.top.length > 0,
   };
 }
@@ -159,15 +159,11 @@ export async function refreshMonthFocus(ctx: Ctx, month: string, llm: Llm | null
   return { cap: saveCap(ctx, month, { items, source, at: ctxNowIso(ctx), top: f.top }), aiError };
 }
 
-/** D-213: the cap of the month by hand, N lines at most (one per focus, in order), empty ones dropped. */
+/** D-213: the cap of the month by hand, N lines at most (one per focus, in order); an empty one leaves its focus without a line (D-214). */
 export function setMonthFocus(ctx: Ctx, month: string, texts: string[]) {
   const f = facts(ctx, month);
-  const items = texts
-    .map(clean)
-    .filter(Boolean)
-    .slice(0, f.count)
-    .map((text) => ({ text, objectiveId: null }));
-  return saveCap(ctx, month, { items, source: 'me', at: ctxNowIso(ctx), top: f.top });
+  const items = rankedLines(texts.map(clean), f.count).map((text) => ({ text, objectiveId: null }));
+  return shownCap(saveCap(ctx, month, { items, source: 'me', at: ctxNowIso(ctx), top: f.top }));
 }
 
 /** D-213: pin (★) or unpin an objective of the focus list of the month; as many as the number of focus. */

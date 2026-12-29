@@ -9,7 +9,7 @@ import { AiFill, type AiRequest, WithWand } from '../components/ai-fill.tsx';
 import { MotiveField } from '../components/cap.tsx';
 import { AiDescribe, DescriptionBlock, Markdown, PencilIcon } from '../components/markdown.tsx';
 import { PathAiButton, PathAttach, PathQuickAdd } from '../components/path.tsx';
-import { Breadcrumb } from '../components/shell.tsx';
+import { BackLink, Breadcrumb, PageError } from '../components/shell.tsx';
 import {
   QuickAdd,
   ResourceList,
@@ -32,8 +32,8 @@ import {
   Section,
   StatusPill,
 } from '../components/ui.tsx';
-import { ApiError, del, get, patch, post } from '../lib/api.ts';
-import { CLOSED_STYLE, fmtDate, fmtMin, isClosed, STATUS_LABEL } from '../lib/format.ts';
+import { ApiError, changedFields, del, get, patch, post } from '../lib/api.ts';
+import { CLOSED_STYLE, fmtDate, fmtMin, fmtMonthName, isClosed, STATUS_LABEL } from '../lib/format.ts';
 import {
   toast,
   toastCreated,
@@ -92,7 +92,7 @@ export function ObjectivesPage() {
   });
   const projects = useQuery({
     queryKey: ['projects', 'all-active'],
-    queryFn: () => get<Project[]>('/projects?status=active,paused,done'),
+    queryFn: () => get<Project[]>('/projects?status=ready,active,paused,done'),
   });
   const [creating, setCreating] = useState<'objective' | 'meta' | null>(null);
   const [editingMeta, setEditingMeta] = useState<MetaObjective | null>(null);
@@ -295,7 +295,7 @@ export function ObjectivePanel({
     recurrence: '' as '' | 'quarterly' | 'yearly',
   };
   const [f, setF] = useState(empty);
-  const initial = useRef('');
+  const initial = useRef<typeof empty>(empty);
   useEffect(() => {
     if (!open) return;
     const start = objective
@@ -322,15 +322,20 @@ export function ObjectivePanel({
               : '',
           description: '',
         };
-    initial.current = JSON.stringify(start);
+    initial.current = start;
     setF(start);
   }, [open]);
   const navigate = useNavigate();
   const save = useAction(
     () => {
-      const nulls = { metaObjectiveId: f.metaObjectiveId || null, recurrence: f.recurrence || null };
-      const body = { ...f, ...nulls };
-      return objective ? patch(`/objectives/${objective.id}`, body) : post<Objective>('/objectives', body);
+      const body = (x: typeof f) => ({
+        ...x,
+        metaObjectiveId: x.metaObjectiveId || null,
+        recurrence: x.recurrence || null,
+      });
+      return objective
+        ? patch(`/objectives/${objective.id}`, changedFields(body(f), body(initial.current)))
+        : post<Objective>('/objectives', body(f));
     },
     {
       // D-75: a new objective opens right away, to lay its path.
@@ -374,11 +379,9 @@ export function ObjectivePanel({
   };
   /** D-40: an edit is saved when the drawer closes (outside click, ✕); Escape discards. A creation needs « Créer ». */
   const close = () => {
-    if (objective && JSON.stringify(f) !== initial.current) {
-      if (!f.title.trim() || !f.deadline) return toast('Titre et deadline sont obligatoires.', 'error');
-      save.mutate(undefined);
-    }
-    onClose();
+    if (!objective || !Object.keys(changedFields(f, initial.current)).length) return onClose();
+    if (!f.title.trim() || !f.deadline) return toast('Titre et deadline sont obligatoires.', 'error');
+    if (!save.isPending) save.mutate(undefined);
   };
   return (
     <Panel
@@ -732,19 +735,30 @@ export function MetaPanel({
   const [description, setDescription] = useState(meta?.description ?? '');
   const [motive, setMotive] = useState(meta?.motive ?? '');
   const [deleting, setDeleting] = useState(false);
+  // A creation starts empty: the panel stays mounted between two openings.
   useEffect(() => {
-    if (open && !meta) setDescription('');
+    if (!open || meta) return;
+    setTitle('');
+    setHorizon('');
+    setPrimary(defaults?.primaryDomainId ?? '');
+    setDescription('');
+    setMotive('');
   }, [open]);
-  const initial = useRef(
-    JSON.stringify({ title, horizonDate, status, primaryDomainId, description, motive }),
-  );
-  const extra = { primaryDomainId: primaryDomainId || null, description, motive };
+  const fields = {
+    title,
+    horizonDate: horizonDate || null,
+    status,
+    primaryDomainId: primaryDomainId || null,
+    description,
+    motive,
+  };
+  const initial = useRef(fields);
   const ai: AiRequest = { kind: 'meta_objective', id: meta?.id, values: { title, description, motive } };
   const save = useAction(
     () =>
       meta
-        ? patch(`/meta-objectives/${meta.id}`, { title, horizonDate: horizonDate || null, status, ...extra })
-        : post<MetaObjective>('/meta-objectives', { title, horizonDate: horizonDate || null, ...extra }),
+        ? patch(`/meta-objectives/${meta.id}`, changedFields(fields, initial.current))
+        : post<MetaObjective>('/meta-objectives', fields),
     {
       onSuccess: (r) => {
         onClose();
@@ -754,14 +768,9 @@ export function MetaPanel({
     },
   );
   const close = () => {
-    if (
-      meta &&
-      JSON.stringify({ title, horizonDate, status, primaryDomainId, description, motive }) !== initial.current
-    ) {
-      if (!title.trim()) return toast('Le titre est obligatoire.', 'error');
-      save.mutate(undefined);
-    }
-    onClose();
+    if (!meta || !Object.keys(changedFields(fields, initial.current)).length) return onClose();
+    if (!title.trim()) return toast('Le titre est obligatoire.', 'error');
+    if (!save.isPending) save.mutate(undefined);
   };
   const leave = useLeaveDeleted();
   const remove = useAction(() => del(`/meta-objectives/${meta!.id}`), {
@@ -1097,7 +1106,7 @@ export function ObjectivePage({ id }: { id: string }) {
   const saveDescription = useAction((description: string) => patch(`/objectives/${id}`, { description }), {
     toast: 'Description enregistrée.',
   });
-  if (o.isError) return <ErrorBox error={o.error} />;
+  if (o.isError && !o.data) return <PageError error={o.error} to="/objectifs" />;
   if (!o.data) return <Loading />;
   const meta = metas.data?.find((m) => m.id === o.data.metaObjectiveId);
   const byId = new Map((path.data ?? []).map((p) => [p.id, p]));
@@ -1121,6 +1130,7 @@ export function ObjectivePage({ id }: { id: string }) {
   return (
     <div className="flex flex-col gap-6">
       <div>
+        <BackLink to="/objectifs" />
         <Breadcrumb
           items={[
             { label: 'Objectifs', to: '/objectifs' },
@@ -1250,6 +1260,7 @@ export function DomainsPage() {
         <Breadcrumb items={[{ label: 'Domaines' }]} />
         <PageHeader eyebrow="Par ordre de priorité" title="Domaines de vie" />
       </div>
+      {projects.isError && <ErrorBox error={projects.error} />}
       <div className="grid gap-4" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))' }}>
         {dl.domains
           .filter((d) => !d.archived)
@@ -1287,8 +1298,8 @@ export function DomainsPage() {
                   </span>
                 )}
                 <span className="text-[13px] mt-auto" style={{ color: 'var(--text-faint)' }}>
-                  {n('active')} actif{n('active') > 1 ? 's' : ''} · {n('ready')} prêt
-                  {n('ready') > 1 ? 's' : ''} · {n('idea')} idée{n('idea') > 1 ? 's' : ''}
+                  {projects.data &&
+                    `${n('active')} actif${n('active') > 1 ? 's' : ''} · ${n('ready')} prêt${n('ready') > 1 ? 's' : ''} · ${n('idea')} idée${n('idea') > 1 ? 's' : ''}`}
                 </span>
               </Link>
             );
@@ -1307,8 +1318,9 @@ export function DomainPage({ id }: { id: string }) {
   const saveDescription = useAction((description: string) => patch(`/domains/${id}`, { description }), {
     toast: 'Description enregistrée.',
   });
-  if (!d) return <Loading />;
-  const list = projects.data ?? [];
+  if (projects.isError && !projects.data) return <PageError error={projects.error} to="/domaines" />;
+  if (!d || !projects.data) return <Loading />;
+  const list = projects.data;
   // Always active first, then ready, paused, and ideas last.
   const own = list.filter((p) => p.domainIds[0] === id).sort(byStatus);
   const related = list.filter((p) => p.domainIds[0] !== id).sort(byStatus);
@@ -1340,8 +1352,12 @@ export function DomainPage({ id }: { id: string }) {
       style={{ borderTop: `3px solid ${dl.colorOf(d)}`, paddingTop: 12, marginTop: -12 }}
     >
       <div>
+        <BackLink to="/domaines" />
         <Breadcrumb items={[{ label: 'Domaines', to: '/domaines' }, { label: d.name }]} />
-        <PageHeader eyebrow={`Priorité n°${d.priorityRank} · poids ${d.weight}`} title={d.name} />
+        <PageHeader
+          eyebrow={`Priorité n°${d.priorityRank} · poids ${d.weight.toLocaleString('fr-FR')}`}
+          title={d.name}
+        />
       </div>
       <DescriptionBlock
         text={d.description}
@@ -1488,7 +1504,10 @@ function MapObjective({
                 {p.title}
               </Link>
               {p.monthFlag && (
-                <span title={`Projet du mois (${p.monthFlag})`} style={{ color: 'var(--experience)' }}>
+                <span
+                  title={`Projet du mois (${fmtMonthName(p.monthFlag)})`}
+                  style={{ color: 'var(--experience)' }}
+                >
                   ★
                 </span>
               )}
@@ -1608,7 +1627,7 @@ export function MetaObjectivePage({ id }: { id: string }) {
     (description: string) => patch(`/meta-objectives/${id}`, { description }),
     { toast: 'Description enregistrée.' },
   );
-  if (meta.isError) return <ErrorBox error={meta.error} />;
+  if (meta.isError && !meta.data) return <PageError error={meta.error} to="/objectifs" />;
   if (!meta.data) return <Loading />;
   const m = meta.data;
   const objectives = map.data?.lanes.find((l) => l.meta?.id === id)?.objectives ?? [];
@@ -1617,6 +1636,7 @@ export function MetaObjectivePage({ id }: { id: string }) {
   return (
     <div className="flex flex-col gap-6">
       <div>
+        <BackLink to="/objectifs" />
         <Breadcrumb items={[{ label: 'Objectifs', to: '/objectifs' }, { label: m.title }]} />
         <PageHeader
           eyebrow={`Méta-objectif${m.horizonDate ? ` · horizon ${fmtDate(m.horizonDate)}` : ''} · ${STATUS_LABEL[m.status]}`}

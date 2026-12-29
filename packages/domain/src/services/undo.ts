@@ -3,7 +3,7 @@
 // an element can be undone (an older one would erase the newer ones); a creation is undone by deleting it; a
 // deletion cannot be undone (the nightly backup is the safety net). An applied plan draft is undone as a whole.
 import { and, eq, getTableColumns, inArray, isNull, schema, sql } from '@memento/db';
-import { type Ctx, ctxNowIso, tx } from '../context.ts';
+import { type Ctx, ctxNow, ctxNowIso, tx } from '../context.ts';
 import { DomainError, NotFoundError } from '../errors.ts';
 import {
   domainPatch,
@@ -13,9 +13,17 @@ import {
   projectPatch,
   taskPatch,
 } from '../schemas.ts';
+import { monthOf, parisDate } from '../time.ts';
 import { deleteMetaObjective, deleteObjective, deleteProject, deleteTask } from './deletion.ts';
 import { setProjectDependencies } from './dependencies.ts';
-import { extendProject, getProject, setProjectGroups, setProjectMonth, updateProject } from './projects.ts';
+import {
+  extendProject,
+  getProject,
+  promoteProject,
+  setProjectGroups,
+  setProjectMonth,
+  updateProject,
+} from './projects.ts';
 import {
   deleteGroup,
   deleteResource,
@@ -24,9 +32,10 @@ import {
   updateMetaObjective,
   updateObjective,
 } from './referential.ts';
+import { localOf } from './souvenirs.ts';
 import { completeTask, getTaskRow, moveTask, uncompleteTask, updateTask } from './tasks.ts';
 
-const { auditLog } = schema;
+const { auditLog, task } = schema;
 type Line = typeof auditLog.$inferSelect;
 /** Journal lines with their write order (rowid: several lines may share the same instant). */
 type Seq = Line & { seq: number };
@@ -75,11 +84,18 @@ function inverse(line: Line): ((ctx: Ctx) => void) | null {
     return (ctx) => {
       // A status change leaves the month (updateProject): the month it had is read first.
       const now = getProject(ctx, id);
-      const month = ('monthFlag' in old ? old.monthFlag : now.monthFlag) as string | null;
-      const bonus = !!('monthBonus' in old ? old.monthBonus : now.monthBonus); // D-208
+      const was = ('monthFlag' in old ? old.monthFlag : now.monthFlag) as string | null;
+      // D-42, M-07: its month is over, the project comes back « prêt », without a month.
+      const month = was && was >= monthOf(parisDate(ctxNow(ctx))) ? was : null;
+      const bonus = !!month && !!('monthBonus' in old ? old.monthBonus : now.monthBonus); // D-208
       if ('status' in old) {
         // « actif » = « prêt » + the current month: the month below makes it active again.
         const to = old.status === 'active' ? 'ready' : String(old.status);
+        // From « abandonné », the way back goes through the idea (D-42), then « Promouvoir ».
+        if (['abandoned', 'idea'].includes(now.status) && to !== 'idea' && to !== 'abandoned') {
+          if (now.status === 'abandoned') updateProject(ctx, id, { status: 'idea' });
+          promoteProject(ctx, id);
+        }
         if (getProject(ctx, id).status !== to) updateProject(ctx, id, { status: to as never });
       }
       if (Object.keys(patch).length) updateProject(ctx, id, patch);
@@ -90,22 +106,43 @@ function inverse(line: Line): ((ctx: Ctx) => void) | null {
         (then.monthFlag !== month || then.monthBonus !== bonus)
       )
         setProjectMonth(ctx, id, month, bonus);
-      if ('dependsOn' in old) setProjectDependencies(ctx, id, old.dependsOn as string[]);
-      if ('extendNextMonth' in old) extendProject(ctx, id, !!old.extendNextMonth);
+      // Back in its objective, a project gets a default link (DM-101): its own links are put back as they were.
+      if ('dependsOn' in old || 'objectiveId' in old)
+        setProjectDependencies(ctx, id, (old.dependsOn as string[] | undefined) ?? now.dependsOn);
+      // All or nothing: a link that would now make a loop refuses the whole undo (DM-105). Deleted projects aside.
+      for (const d of (old.dependents as string[] | undefined) ?? [])
+        if (ctx.db.select().from(schema.project).where(eq(schema.project.id, d)).get())
+          setProjectDependencies(ctx, d, [...getProject(ctx, d).dependsOn, id]);
+      if ('extendNextMonth' in old) extendProject(ctx, id, !!old.extendNextMonth && !!month);
     };
   }
   if (type === 'task') {
     const status = old.status as string | undefined;
-    if (!status && !('projectId' in old) && !Object.keys(patch).length) return null;
+    const redated = !status && typeof old.doneAt === 'string'; // D-152
+    if (!status && !redated && !('projectId' in old) && !Object.keys(patch).length) return null;
     return (ctx) => {
       const now = getTaskRow(ctx, id).status;
       if (status && status !== now) {
         if (now === 'done') uncompleteTask(ctx, id);
-        if (status === 'done') completeTask(ctx, id);
-        else if (status !== 'todo' || now === 'cancelled') updateTask(ctx, id, { status: status as never });
+        if (status === 'done') {
+          if (now === 'cancelled') updateTask(ctx, id, { status: 'todo' });
+          completeTask(ctx, id, {
+            doneAt: typeof old.doneAt === 'string' ? localOf(new Date(old.doneAt)) : undefined,
+          });
+        } else if (status !== 'todo' || now === 'cancelled') updateTask(ctx, id, { status: status as never });
       }
       if ('projectId' in old) moveTask(ctx, id, old.projectId as string | null);
       if (Object.keys(patch).length) updateTask(ctx, id, patch);
+      if (typeof old.doneAt === 'string' && getTaskRow(ctx, id).status === 'done') {
+        // D-153: the time goes through the usual functions (trace of the week); then the exact instant and the
+        // « Fait hors plan » mark (D-202) come back as they were.
+        if (status !== 'done') updateTask(ctx, id, { doneAt: localOf(new Date(old.doneAt)) });
+        ctx.db
+          .update(task)
+          .set({ doneAt: old.doneAt, ...(old.loggedDone === true && { loggedDone: true }) })
+          .where(eq(task.id, id))
+          .run();
+      }
     };
   }
   if (!Object.keys(patch).length) return null;

@@ -98,6 +98,7 @@ function PersonsConfig() {
           value={name}
           onChange={(e) => setName(e.target.value)}
           placeholder="Nouveau proche (ex. Alice)"
+          aria-label="Nouveau proche"
           style={{ flex: '1 1 200px' }}
         />
         <select
@@ -575,6 +576,7 @@ function PlaceLine({ p }: { p: PlaceRow }) {
   const rename = useAction(() => patch(`/places/${p.id}`, { name: name.trim() }), {
     toast: 'Lieu renommé.',
   });
+  const [forgetting, setForgetting] = useState(false);
   const forget = useAction(() => del(`/places/${p.id}`), { toast: 'Lieu oublié.' });
   return (
     <div className="row-line flex flex-wrap items-center gap-2" style={{ padding: '10px 12px' }}>
@@ -597,9 +599,20 @@ function PlaceLine({ p }: { p: PlaceRow }) {
       >
         Renommer
       </button>
-      <button type="button" className="btn btn-sm btn-ghost" onClick={() => forget.mutate(undefined)}>
+      <button type="button" className="btn btn-sm btn-ghost" onClick={() => setForgetting(true)}>
         Oublier
       </button>
+      <ConfirmDialog
+        open={forgetting}
+        title="Oublier ce lieu ?"
+        confirmLabel="Oublier"
+        busy={forget.isPending}
+        onClose={() => setForgetting(false)}
+        onConfirm={() => forget.mutate(undefined)}
+      >
+        « {p.name} » est effacé des lieux mémorisés. Un lieu encore utilisé par un souvenir ou une envie ne
+        peut pas l'être.
+      </ConfirmDialog>
     </div>
   );
 }

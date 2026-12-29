@@ -2,6 +2,34 @@
 
 Format : une entrée par version publiée (tag `vX.Y.Z`, image `morphe777/memento:X.Y.Z`).
 
+## 2.2.0 — 2026-12
+
+Version de fiabilité, après une revue complète de l'application.
+
+- **Saisie protégée** : si un enregistrement est refusé, le panneau reste ouvert avec le texte tapé. Seuls les champs
+  modifiés sont envoyés : une fiche rouverte n'écrase plus un changement fait entre-temps. Entrée dans un champ d'une
+  ligne enregistre le panneau. Avertissement avant de quitter un onglet de Configuration non enregistré.
+- **Suppressions** : une confirmation partout (photo, ressource, groupe, jeton, vacances, lieu).
+- **Navigation** : « ‹ Retour » sur toutes les pages de détail, page « introuvable », et un message avec « Réessayer »
+  quand le serveur ne répond pas (avant : page vide ou écran de connexion).
+- **Téléphone** : la barre « Enregistrer » de Configuration passe au-dessus des onglets du bas ; cases plus faciles à
+  toucher ; titres d'objectifs lisibles dans Planifier › Mois.
+- **Clavier et lecture d'écran** : le focus reste dans le panneau ouvert et revient à sa place, contraste relevé en
+  thème clair.
+- **Règles** : tâches enchaînées dues cette semaine cochées d'office, projet prolongé visible dans les semaines du mois
+  suivant, objectif ou projet récurrent renouvelé sans perte, dates du 29 février, « Ce jour-là », annulation d'un abandon.
+- **IA** : une clé n'est envoyée qu'au serveur pour lequel elle a été saisie. Appliquer la proposition du mois prolonge
+  un projet en cours au lieu de le sortir de son mois.
+- **Vitesse** : la page Tâches et les gros volumes demandent nettement moins de temps et de mémoire.
+- **Sécurité** : lecture des liens partagés, sessions, journaux et droits resserrés ; dépendances mises à jour.
+  Une écriture venue d'un autre site du même domaine est refusée (`OTHER_SITE`). Une photo de plus de 100 millions de
+  pixels est refusée.
+- **API** : messages d'erreur en français avec le champ en cause ; nouveaux codes `OTHER_SITE` et
+  `DEADLINE_BEFORE_QUARTER`. MCP : `complete_task` sans temps réel accepté.
+- **Exploitation** : l'API et le worker peuvent démarrer en même temps. Ils s'arrêtent avec un message clair si le
+  dossier de données n'est pas accessible en écriture ; il doit appartenir à l'utilisateur 1000 (comme avant). Une
+  copie de sauvegarde ratée ne reste plus sur le disque. Pas de migration.
+
 ## 2.1.3 — 2026-12
 
 - **Coller une liste** : plusieurs lignes collées dans la saisie d'une tâche donnent une tâche par ligne, à relire

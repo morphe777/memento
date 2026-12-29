@@ -9,6 +9,8 @@ x-memento: &memento
   # D-222: always the last published version. Update = pull then redeploy; going back = put a version (X.Y.Z) here.
   image: morphe777/memento:latest
   restart: unless-stopped
+  # The owner of the data folder on the host.
+  user: "1000:1000"
   environment: &env
     TZ: Europe/Paris
     MEMENTO_DB_FILE: /data/memento.db
@@ -31,7 +33,8 @@ services:
       # connexion compte l'adresse du proxy pour tous (plus strict, sans risque).
       MEMENTO_TRUST_PROXY: ${MEMENTO_TRUST_PROXY:-}
       # « Proposer avec l'IA » : la clé se saisit dans Configuration › IA. Facultatif : ces variables servent
-      # de clé par défaut si aucune n'est saisie (Portainer › Environment variables). Jamais dans le dépôt.
+      # de clé par défaut si aucune n'est saisie et si l'URL du fournisseur n'a pas changé (Portainer ›
+      # Environment variables). Jamais dans le dépôt.
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}

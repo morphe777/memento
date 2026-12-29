@@ -18,6 +18,8 @@ interface Change {
   kind?: 'week' | 'bonus';
   reason: string;
   durationMin?: number | null;
+  /** D-192: a project of the month before: extended or not, never moved. */
+  extend?: true;
   warning?: string;
 }
 interface Proposal {
@@ -163,7 +165,8 @@ function ProposalPanel({
           (a, b) => (a.action === 'remove' ? -1 : 0) - (b.action === 'remove' ? -1 : 0),
         )) {
           try {
-            if (scope === 'month')
+            if (c.extend) await post(`/projects/${c.id}/extend`, { on: c.action === 'add' });
+            else if (scope === 'month')
               await post(`/projects/${c.id}/month`, { month: c.action === 'add' ? period : null });
             else
               await post(`/objectives/${c.id}/quarter`, {

@@ -2,11 +2,11 @@
 // Secrets are never exported: password hashes, sessions, API token hashes and AI keys (D-66) are left out.
 import { chmodSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { copyDb, schema, sql } from '@memento/db';
-import { SECRET_SETTING_PREFIX } from '../ai/providers.ts';
+import { copyDb, ne, schema, sql } from '@memento/db';
+import { keepAiServer, SECRET_SETTING_PREFIX } from '../ai/providers.ts';
 import { audit, type Ctx, ctxNow, tx } from '../context.ts';
 import { DomainError } from '../errors.ts';
-import { settingsSchema } from '../settings.ts';
+import { getSettings, settingsSchema } from '../settings.ts';
 import { findInvalidData } from './integrity.ts';
 
 export const EXPORT_VERSION = 1;
@@ -116,6 +116,7 @@ const invalid = (message: string) => new DomainError('INVALID_EXPORT', `Export r
 
 /** Replaces the business data, then checks what was written (M-13). Runs inside a transaction. */
 function writeImport(ctx: Ctx, d: ExportFile) {
+  const before = getSettings(ctx);
   // The stored AI keys (D-66) are not in the file: they stay as they are.
   for (const [, table] of [...IMPORT_ORDER].reverse())
     if (table === schema.setting)
@@ -146,6 +147,7 @@ function writeImport(ctx: Ctx, d: ExportFile) {
       }
     counts[key] = rows.length;
   }
+  keepAiServer(ctx, before, getSettings(ctx), true); // M-15: the keys do not follow the URL of the file
   // M-13: the same checks as `pnpm db:check` (C-05, C-06), plus the links between rows.
   const wrong = findInvalidData(ctx.sqlite);
   if (wrong.length)
@@ -233,7 +235,11 @@ export function purgeData(ctx: Ctx, opts: { history: boolean }) {
   return tx(ctx, () => {
     const counts: Record<string, number> = {};
     for (const [key, table] of [...PURGE_TABLES, ...(opts.history ? HISTORY_TABLES : [])])
-      counts[key] = ctx.db.delete(table).run().changes;
+      counts[key] = ctx.db
+        .delete(table)
+        // The groups stay, with their links.
+        .where(table === schema.resourceLink ? ne(schema.resourceLink.ownerType, 'group') : undefined)
+        .run().changes;
     // Logged after the wipe, so the journal keeps a trace even when it was emptied.
     audit(ctx, 'purge', 'purge', 'purge', null, { history: opts.history, counts });
     return { ok: true as const, counts };

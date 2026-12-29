@@ -172,9 +172,12 @@ ce qui y entre et ce qui n'y entre pas. Choisis ensuite les groupes (`GET /group
   - `PATCH /week-plans/{semaine}` `{ budgetMin, budgetReason }` : budget ponctuel + **contexte** (fatigue,
     maladie, congés…). Le contexte est journalisé et figé dans le rapport de la semaine.
   - **Cap de la semaine** (D-175) : `GET /week-plans/{semaine}/focus` → `{ focus: { items: [{ text, projectId }],
-    source: "ai"|"plain"|"me", at } | null }` : les 2 grandes actions de la semaine (quelques mots, mot clé entre
-    `**…**`), écrites le lundi matin d'après le temps prévu par projet. `PUT /week-plans/{semaine}/focus
-    { items: [texte, texte] }` les remplace (2 au plus). La réécriture par l'IA (↻) est réservée à l'interface.
+    source: "ai"|"plain"|"me", at } | null }` : **une grande action par focus** de la semaine (`GET /focus-counts`,
+    2 par défaut ; quelques mots, mot clé entre `**…**`), écrites le lundi matin d'après le temps prévu par projet.
+    `PUT /week-plans/{semaine}/focus { items: [texte, …] }` les remplace (une par focus, dans l'ordre ; un texte
+    vide laisse ce focus sans ligne ; de même pour le Cap du mois). `focus.items` se relit sans les lignes vides : pour
+    savoir quelle ligne va à quel focus, lire `board.entries[].capLine`. La réécriture par l'IA (↻) est réservée à
+    l'interface.
   - **Focus de la semaine** (D-213) : la même route renvoie aussi `board` (et `GET /week-plans/{semaine}` le donne
     en `focusBoard`) : `entries` = projets du plan (tâches « Semaine », faites ou non, **expériences exclues**),
     **épinglés d'abord** (ordre d'épinglage) puis par temps prévu ; chacun `plannedMin`, `pct`, `taskCount`,
@@ -334,7 +337,7 @@ Règles en bref :
 | `NOT_IN_QUARTER` | l'objectif n'est pas dans le trimestre indiqué |
 | `PLAN_APPLY_CONFLICT` (409) | le plan a changé depuis `baseVersion` : relis `GET /plan-graph` |
 | `RECURRENCE_INBOX_ONLY` / `INVALID_RECURRENCE` | récurrence : Inbox seulement, RRULE valide |
-| `DEADLINE_REQUIRED` / `DEADLINE_AFTER_QUARTER` | objectif : deadline obligatoire, dans son trimestre |
+| `DEADLINE_REQUIRED` / `DEADLINE_BEFORE_QUARTER` / `DEADLINE_AFTER_QUARTER` | objectif : deadline obligatoire, dans son trimestre |
 | `INVALID_CRITICALITY` | criticité 1, 2 ou 3 |
 | `NOT_IN_OBJECTIVE` / `NOT_IN_PROJECT` / `REORDER_INCOMPLETE` | réordonnancement incohérent |
 | `INVALID_SHORT_NAME` / `SHORT_NAME_TAKEN` | nom court impossible comme nom de dossier / déjà pris dans le domaine |
@@ -345,7 +348,7 @@ Règles en bref :
 | `PERIOD_NOT_OVER` | rapport demandé pour une période pas encore terminée |
 | `INVALID_DATE` | date impossible ou mal écrite (`AAAA-MM-JJ`) |
 | `UNSUPPORTED_MEDIA` | photo dans un format non lu (HEIC refusé : envoyer du JPEG) |
-| `PHOTO_TOO_LARGE` | photo de plus de 40 Mo |
+| `PHOTO_TOO_LARGE` | photo de plus de 40 Mo ou de 100 millions de pixels |
 | `URL_UNREADABLE` | lien partagé illisible : **avertissement non bloquant**, l'envie est créée avec un titre « (à confirmer) » |
 | `PLACE_PROVIDER_UNAVAILABLE` (503) | recherche de lieux indisponible : lieu mémorisé ou tapé à la main |
 | `CAPTURE_ONLY` (403) | un jeton « capture » n'appelle que les routes de capture |
@@ -354,8 +357,17 @@ Règles en bref :
 | `PLACE_IN_USE` | lieu encore utilisé par un souvenir |
 | `PERSON_EXISTS` | une personne porte déjà ce nom |
 | `USER_ONLY` (403) | route réservée à l'interface |
+| `OTHER_SITE` (403) | session seulement : écriture envoyée par un autre site (jamais avec un jeton) |
 | `TASK_NOT_FOUND` / `GROUP_NOT_FOUND` | tâche ou groupe inconnu (dans une sélection, une liste de groupes) |
 | `TASK_TOO_LONG` | tâche de plus de 2 h : la découper |
+| `NOT_IN_WEEK` | « aujourd'hui » : seulement une tâche à faire de la semaine en cours |
+| `NOT_KEEPABLE` | « garder » : seulement une tâche de l'Inbox à faire, sans échéance ni récurrence |
+| `NOT_MONTH_PROJECT` | prolonger : seulement un projet du mois en cours |
+| `FOCUS_PINS_FULL` / `FOCUS_NOT_LISTED` | déjà autant d'épinglés que de focus / élément hors de la liste du focus |
+| `INVALID_TASK_LINES` | liste collée vide, trop longue ou avec une ligne refusée (le message dit laquelle) |
+| `INVALID_RANGE` | calendrier : `from` avant `to`, période trop longue |
+| `NO_PHOTO` / `PHOTOS_DISABLED` | aucune photo reçue (une seule par envoi sur un souvenir) / photos non configurées sur le serveur |
+| `SAME_SOUVENIR` / `PHOTO_ELSEWHERE` | fusion d'un souvenir avec lui-même / photo d'un autre souvenir |
 | `BAD_REQUEST` (400) / `RATE_LIMITED` (429) / `INTERNAL` (500) | requête illisible / trop de requêtes / erreur inattendue (à signaler) |
 
 Les autres codes (`AI_*`, `BAD_CREDENTIALS`, `INVALID_SETTINGS`, `INVALID_EXPORT`, `NOTIFY_*`, `TOKEN_NAME_TAKEN`…)
@@ -374,9 +386,9 @@ l'utilisateur). Un jeton « lecture » ne voit que les outils de lecture.
   `search_places`, `list_persons`, `get_living_report`.
 - **Écriture** : `create_objective`, `update_objective`, `create_idea`, `create_project` (projet, tâches et promotion
   en un appel), `update_project`, `duplicate_project`, `duplicate_objective`, `duplicate_task`, `keep_task`, `promote_idea`, `add_experience_idea`,
-  `log_experience`, `set_objective_quarter`, `set_project_month`, `complete_project`, `create_meta_objective`,
+  `log_experience`, `set_objective_quarter`, `set_project_month`, `extend_project`, `complete_project`, `create_meta_objective`,
   `update_meta_objective`, `set_objective_meta`, `add_project_dependency`, `reorder_objectives`, `create_tasks`,
-  `set_week_focus`, `pin_week_focus`, `set_month_focus`, `pin_month_focus`, `set_focus_count`, `update_task`, `complete_task`, `reorder_tasks`, `log_done_task`, `add_inbox_task`, `propose_week_plan`,
+  `set_week_focus`, `pin_week_focus`, `set_month_focus`, `pin_month_focus`, `set_focus_count`, `set_task_today`, `update_task`, `complete_task`, `reorder_tasks`, `log_done_task`, `add_inbox_task`, `propose_week_plan`,
   `add_vacation`, `add_resource`, `update_souvenir`.
 - **Suppression ou remplacement** : `set_project_dependencies`, `remove_project_dependency`, `apply_plan_changes`,
   `set_week_plan_items`, `remove_vacation`, `delete_task`, `delete_project`, `delete_objective`, `delete_meta_objective`.

@@ -25,3 +25,23 @@ test("a task of the week goes to « Aujourd'hui » and back", async ({ page }) =
   await row.getByRole('button', { name: "Retirer d'aujourd'hui" }).click();
   await expect(label).toHaveCount(0);
 });
+
+test('Ma semaine: a checked task leaves the list, comes back with « Tâches terminées » and is reopened', async ({
+  page,
+}) => {
+  await login(page);
+  const title = unique('Vitres');
+  const { id } = await api<{ id: string }>(page.request, 'POST', '/tasks', { title, durationMin: 30 });
+  await api(page.request, 'PUT', `/tasks/${id}/current-week`, { inWeek: true });
+  await page.goto('/semaine');
+  const row = page.locator('.row-line', { hasText: title });
+  await row.locator('.task-check').click();
+  await expect(row).toHaveCount(0);
+  await page.getByLabel('Tâches terminées').first().check();
+  await expect(row).toBeVisible();
+  await row.locator('.task-check').click();
+  await page.getByLabel('Tâches terminées').first().uncheck();
+  await expect(row).toBeVisible();
+  const task = await api<{ status: string }>(page.request, 'GET', `/tasks/${id}`);
+  expect(task.status).toBe('todo');
+});

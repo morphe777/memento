@@ -351,6 +351,14 @@ describe('API — Proposer avec l’IA (D-58)', () => {
       payload: { provider: 'openrouter', key: 'x' },
     });
     expect(tokenPut.statusCode).toBe(403);
+    // D-232: a key typed with a new URL belongs to it, once the settings are saved.
+    const url = 'https://ai.example.test/v1';
+    const send = (method: 'PUT' | 'PATCH', path: string, payload: object) =>
+      app.inject({ method, url: `/api/v1${path}`, headers: h, payload });
+    await send('PUT', '/ai/key', { provider: 'custom', key: 'sk-typed-9999', baseUrl: url });
+    await send('PATCH', '/settings', { 'ai.provider': 'custom', 'ai.model': 'm', 'ai.base_url': url });
+    const st3 = await app.inject({ url: '/api/v1/ai/status', headers: h });
+    expect(st3.json()).toMatchObject({ keySource: 'saisie', keyHint: '…9999' });
   });
 });
 

@@ -60,6 +60,7 @@ describe('time helpers', () => {
     expect(fmtMin(30)).toBe('30 min');
     expect(fmtMin(60)).toBe('1 h');
     expect(fmtMin(90)).toBe('1 h 30');
+    expect(fmtMin(65)).toBe('1 h 05');
   });
 });
 

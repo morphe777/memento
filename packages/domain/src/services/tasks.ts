@@ -210,8 +210,11 @@ export function updateTask(ctx: Ctx, id: string, patch: TaskPatch) {
         throw new DomainError('TASK_NOT_DONE', 'Cette tâche n’est pas faite : coche-la d’abord.');
       set.doneAt = doneInstant(ctx, doneAt);
     }
-    if (patch.status === 'todo' && before.status === 'done') set.doneAt = null;
+    // Left through its status, a done task is reopened like an unchecked one (D-202, D-99).
+    const reopened = before.status === 'done' && !!patch.status;
+    if (reopened) Object.assign(set, { doneAt: null, loggedDone: false });
     ctx.db.update(task).set(set).where(eq(task.id, id)).run();
+    if (reopened) untraceUnplanned(ctx, id);
     if (doneAt !== undefined) {
       // D-152: as if checked at that time: the « hors planification » trace follows the done week (D-99).
       untraceUnplanned(ctx, id);

@@ -1,5 +1,7 @@
 // Audit v1.0 Lot 2, H-14 (rest): every MCP tool, called with typical arguments, reaches routes that exist and that
 // its token may call (a reading tool only `read` routes, any tool only routes open to tokens).
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { openDb, runMigrations } from '@memento/db';
 import { describe, expect, it } from 'vitest';
 import { tokenAccess } from '../../api/src/access.ts';
@@ -83,6 +85,12 @@ describe('H-14 every MCP tool reaches an open route', async () => {
   };
   const { z } = await import('zod');
   const tools = Object.entries(server._registeredTools);
+
+  it('the guide read by the AI names every tool', () => {
+    const guide = readFileSync(join(import.meta.dirname, '../../../docs/api/guide-ia.md'), 'utf8');
+    const list = guide.slice(guide.indexOf('## 9. Outils MCP'));
+    expect(tools.map(([name]) => name).filter((n) => !list.includes(`\`${n}\``))).toEqual([]);
+  });
 
   it.each(tools.map(([name]) => name))('%s', async (name) => {
     const tool = server._registeredTools[name];

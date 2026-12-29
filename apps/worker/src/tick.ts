@@ -12,6 +12,23 @@ import {
 type Log = (line: Record<string, unknown>) => void;
 const stdout: Log = (line) => console.log(JSON.stringify({ time: Date.now(), ...line }));
 
+/**
+ * D-234: a tick can outlast its minute (a slow AI answer): the next one is then left out, not run beside it, so
+ * the same job never runs (nor asks the AI) twice. What is due waits for the following minute (D-127).
+ */
+export function oneAtATime<T>(run: () => Promise<T>): () => Promise<T | null> {
+  let running = false;
+  return async () => {
+    if (running) return null;
+    running = true;
+    try {
+      return await run();
+    } finally {
+      running = false;
+    }
+  };
+}
+
 export async function tick(ctx: Ctx, backupDir: string, env: NodeJS.ProcessEnv = process.env, log = stdout) {
   try {
     const r: Record<string, string> = runDueJobs(ctx);

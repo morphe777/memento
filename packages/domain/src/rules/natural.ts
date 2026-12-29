@@ -136,14 +136,21 @@ function nextWeekday(today: string, wd: number): string {
   return addDays(today, diff);
 }
 
+function nextLeap(from: number): number {
+  let y = from;
+  while (new Date(Date.UTC(y, 1, 29)).getUTCMonth() !== 1) y++;
+  return y;
+}
+
 /** A day / month without a year: this year, or next year once it is past. */
 function upcoming(today: string, month: number, day: number, year?: number): string | null {
-  const y = year ?? Number(today.slice(0, 4));
-  const d = `${y}-${pad(month)}-${pad(day)}`;
-  if (Number.isNaN(Date.parse(`${d}T00:00:00Z`)) || new Date(`${d}T00:00:00Z`).getUTCDate() !== day)
-    return null;
-  if (year === undefined && d < today) return upcoming(today, month, day, y + 1);
-  return d;
+  // « 29 février » without a year: the next one that exists.
+  const existing = (y: number) => (year === undefined && month === 2 && day === 29 ? nextLeap(y) : y);
+  const on = (y: number) => `${y}-${pad(month)}-${pad(day)}`;
+  const y = year ?? existing(Number(today.slice(0, 4)));
+  const d = year === undefined && on(y) < today ? on(existing(y + 1)) : on(y);
+  const at = new Date(`${d}T00:00:00Z`);
+  return Number.isNaN(at.getTime()) || at.getUTCDate() !== day ? null : d;
 }
 
 /** « le 14 »: this month if still to come, else next month. */
@@ -434,7 +441,11 @@ export function parseTaskText(text: string, opts: NaturalOptions): NaturalTask {
     drop[q.index] = true;
     drop[q.index + q[0].length - 1] = true;
   }
-  const masked = () => [...norm].map((c, i) => (used[i] ? '\u0000' : c)).join('');
+  const masked = () =>
+    norm
+      .split('')
+      .map((c, i) => (used[i] ? '\u0000' : c))
+      .join('');
   const take = (start: number, len: number) => {
     for (let i = start; i < start + len; i++) used[i] = drop[i] = true;
   };
@@ -490,7 +501,8 @@ export function parseTaskText(text: string, opts: NaturalOptions): NaturalTask {
     // RB-11: a recurring task has a first occurrence: the date written, else the first one from today.
     if (!dueDate)
       dueDate = /BYDAY|BYMONTHDAY/.test(recurrenceRule)
-        ? (nextOccurrence(recurrenceRule, addDays(today, -1)) ?? today)
+        ? // The interval counts from the first occurrence, not from yesterday.
+          (nextOccurrence(recurrenceRule.replace(/INTERVAL=\d+;?/, ''), addDays(today, -1)) ?? today)
         : today;
     parts.push({
       kind: 'recurrence',

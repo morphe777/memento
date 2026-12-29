@@ -54,6 +54,17 @@ describe('H-08 closeWeek carries only tasks that can still be planned', () => {
   });
 });
 
+describe('G-12 the avoidance alert opens its tasks', () => {
+  it('lists the task even when a single one is concerned', () => {
+    const ctx = makeCtx('2026-11-09T08:00:00.000Z'); // Monday W46
+    const late = createTask(ctx, { title: 'Inbox', durationMin: 30 });
+    ctx.db.update(schema.task).set({ postponeCount: 3 }).run();
+    setWeekItems(ctx, '2026-W46', [{ taskId: late.id, kind: 'week' }]);
+    const alert = getPlanningPage(ctx, '2026-W46').alerts.find((a) => a.code === 'AVOIDANCE');
+    expect(alert?.items).toEqual([{ id: late.id, title: 'Inbox', type: 'task' }]);
+  });
+});
+
 describe('H-09 a prerequisite in another project unlocks the task once done', () => {
   it('locked while the other project task is to do, still available weeks after it is done', () => {
     const ctx = makeCtx('2026-11-09T08:00:00.000Z'); // Monday W46

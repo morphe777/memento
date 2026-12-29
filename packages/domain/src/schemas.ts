@@ -165,11 +165,17 @@ export const aiProposeBody = z.object({
 });
 const aiProvider = z.enum(['none', 'anthropic', 'openai', 'openrouter', 'google', 'ollama', 'custom']);
 /** D-66: API key typed in Configuration › IA (empty: cleared). */
-export const aiKeyBody = z.object({ provider: aiProvider, key: z.string().max(500) });
+const aiUrl = z.union([z.literal(''), z.url({ protocol: /^https?$/ })]);
+/** `baseUrl`: the server of the key (M-15), as shown in the form; absent = the saved one. */
+export const aiKeyBody = z.object({
+  provider: aiProvider,
+  key: z.string().max(500),
+  baseUrl: aiUrl.optional(),
+});
 /** D-66: connection test with the form's values; `key` empty = the stored one. */
 export const aiCheckBody = z.object({
   provider: aiProvider,
-  baseUrl: z.union([z.literal(''), z.url({ protocol: /^https?$/ })]).optional(),
+  baseUrl: aiUrl.optional(),
   key: z.string().max(500).optional(),
 });
 /** D-57: the confirmation word guards against an accidental call. */
@@ -268,7 +274,7 @@ export const taskPatch = z
   })
   .partial();
 /** D-61: checking a task can carry the time actually spent. */
-export const taskCompleteBody = z.object({ actualMin: taskFields.actualMin }).optional();
+export const taskCompleteBody = z.object({ actualMin: taskFields.actualMin }).nullish();
 export const taskMoveBody = z.object({ projectId: uuid.nullable(), position: z.number().int().optional() });
 export const taskReorderBody = z.object({ projectId: uuid.nullable(), ids: z.array(uuid).min(1) });
 export const taskListQuery = z.object({

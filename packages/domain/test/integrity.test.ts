@@ -56,4 +56,25 @@ describe('C-05, C-06 read-only data check', () => {
     expect(cli.stdout).toContain('3 valeur(s)');
     expect(sha(file)).toBe(before);
   });
+
+  it('a broken link is reported too', () => {
+    const file = join(mkdtempSync(join(tmpdir(), 'memento-check-')), 'm.db');
+    const { db, sqlite } = openDb(file);
+    runMigrations(db);
+    seed({ db, sqlite, actor: 'me' });
+    const check = () =>
+      spawnSync(
+        process.execPath,
+        ['--import', 'tsx', new URL('../src/cli/check-data.ts', import.meta.url).pathname, file],
+        { encoding: 'utf8', timeout: 30_000 },
+      );
+    const { id } = createTask({ db, sqlite, actor: 'me' }, { title: 'orpheline' });
+    expect(check().status).toBe(0);
+    sqlite.pragma('foreign_keys = OFF');
+    sqlite.prepare("update task set project_id = 'absent' where id = ?").run(id);
+    sqlite.close();
+    const cli = check();
+    expect(cli.status).toBe(1);
+    expect(cli.stdout).toMatch(/task .*lien cassé vers « project »/);
+  });
 });

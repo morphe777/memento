@@ -94,7 +94,7 @@ function DeleteDialog({ target, onClose }: { target: Target | null; onClose: () 
       {target?.kind === 'project' ? (
         <>
           <p className="m-0">
-            « {target.item.title} » et ses {target.item.taskStats.todo + target.item.taskStats.done} tâche(s)
+            « {target.item.title} » et ses tâches ({target.item.taskStats.todo + target.item.taskStats.done})
             seront supprimés définitivement. Les rapports déjà générés ne changent pas.
           </p>
           <p className="m-0 text-[13px]" style={{ color: 'var(--text-muted)' }}>

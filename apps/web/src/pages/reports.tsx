@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
 import { LivingView } from '../components/living.tsx';
-import { Breadcrumb } from '../components/shell.tsx';
+import { BackLink, Breadcrumb, PageError } from '../components/shell.tsx';
 import {
   DELAY_HELP,
   DelayBar,
@@ -20,7 +20,7 @@ import {
 } from '../components/ui.tsx';
 import { ApiError, get, post } from '../lib/api.ts';
 import { fmtDateTime, fmtMin, fmtMonthName, shiftIsoWeek, weekNumber } from '../lib/format.ts';
-import { toast, useAction, useMe, useResolvedTheme } from '../lib/hooks.ts';
+import { toast, useAction, useMe, useResolvedTheme, useSettings } from '../lib/hooks.ts';
 import type { Report, ReportRow, WeekPayload } from '../lib/types.ts';
 
 const KIND_LABEL = { week: 'Hebdo', month: 'Mensuel', quarter: 'Trimestriel' } as const;
@@ -44,6 +44,7 @@ function periodTitle(kind: Kind, key: string) {
 export function ReportsPage() {
   const [kind, setKind] = useState<Kind>('week');
   const me = useMe();
+  const settings = useSettings(); // D-116, D-142: the times set in Configuration
   const list = useQuery({
     queryKey: ['reports', kind],
     queryFn: () => get<ReportRow[]>(`/reports?kind=${kind}`),
@@ -89,10 +90,12 @@ export function ReportsPage() {
       />
       <section className="card overflow-hidden">
         {list.isLoading && <Loading />}
+        {list.isError && <ErrorBox error={list.error} />}
         {list.data?.length === 0 && (
           <Empty>
-            Aucun rapport pour l'instant. Ils sont générés le lundi à 07:00, le 1er du mois et le 1er jour du
-            trimestre.
+            Aucun rapport pour l'instant. Ils se figent seuls : la semaine le dimanche à{' '}
+            {settings.data?.['schedule.week_report'].time ?? '…'}, le mois et le trimestre après leur dernier
+            jour à {settings.data?.['schedule.reports'].time ?? '…'}.
           </Empty>
         )}
         {list.data?.map((r) => (
@@ -116,7 +119,7 @@ export function ReportsPage() {
 
 export function ReportPage({ id }: { id: string }) {
   const q = useQuery({ queryKey: ['report', id], queryFn: () => get<Report>(`/reports/${id}`) });
-  if (q.isError) return <ErrorBox error={q.error} />;
+  if (q.isError && !q.data) return <PageError error={q.error} to="/rapports" />;
   if (!q.data) return <Loading />;
   const r = q.data;
   const crumbs = [
@@ -126,7 +129,10 @@ export function ReportPage({ id }: { id: string }) {
   ];
   return (
     <div className="flex flex-col gap-6">
-      <Breadcrumb items={crumbs} />
+      <div>
+        <BackLink to="/rapports" />
+        <Breadcrumb items={crumbs} />
+      </div>
       {r.kind === 'week' ? (
         <WeekReport r={r} p={r.payload as WeekPayload} />
       ) : r.kind === 'month' ? (
@@ -284,7 +290,8 @@ function WeekReport({ r, p }: { r: Report; p: WeekPayload }) {
               onClick={() =>
                 go(
                   'quarter',
-                  `${p.period.from.slice(0, 4)}-Q${Math.floor((Number(p.period.from.slice(5, 7)) - 1) / 3) + 1}`,
+                  // D-142: like « Mois », the quarter of the Thursday of the week.
+                  `${p.navigation.month.slice(0, 4)}-Q${Math.ceil(Number(p.navigation.month.slice(5, 7)) / 3)}`,
                 )
               }
             >
@@ -299,7 +306,7 @@ function WeekReport({ r, p }: { r: Report; p: WeekPayload }) {
         <div className="flex justify-between items-baseline gap-3 flex-wrap">
           <h2 className="h2">Mes réussites</h2>
           <span className="text-[12px]" style={{ color: 'var(--text-faint)' }}>
-            Projets réussis et objectifs qui ont avancé · {p.tasksDone.count} tâche(s) faite(s)
+            Projets réussis et objectifs qui ont avancé · tâches faites : {p.tasksDone.count}
           </span>
         </div>
         {p.successes.length === 0 && (
@@ -650,7 +657,9 @@ function QuarterReport({ r }: { r: Report }) {
         <Section title="Méta-objectifs" className="min-w-0">
           {p.metaObjectives.map((m: AnyPayload) => (
             <div key={m.id} className="flex items-center justify-between gap-3 text-[14px]">
-              <span>{m.title}</span>
+              <Link to="/meta-objectifs/$id" params={{ id: m.id }} className="font-medium">
+                {m.title}
+              </Link>
               <span className="mono" style={{ color: 'var(--text-muted)' }}>
                 {m.progressPct} %
               </span>

@@ -30,6 +30,13 @@ const depsOf = (ctx: Ctx, id: string) =>
     .all()
     .map((d) => d.dependsOnProjectId);
 
+/** The projects waiting for this one. */
+export const dependentsOf = (ctx: Ctx, id: string) =>
+  allDependencies(ctx)
+    .filter((e) => e.dependsOnProjectId === id)
+    .map((e) => e.projectId)
+    .sort();
+
 function projectOrFail(ctx: Ctx, id: string, code = 'DEPENDENCY_NOT_FOUND') {
   const p = ctx.db.select().from(project).where(eq(project.id, id)).get();
   if (!p) throw new DomainError(code, 'Projet inconnu dans les dépendances.', [id]);

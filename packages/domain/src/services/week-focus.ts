@@ -12,7 +12,7 @@ import { parseJsonObject } from '../ai/propose.ts';
 import type { Llm } from '../ai/providers.ts';
 import { audit, type Ctx, ctxNowIso, tx } from '../context.ts';
 import { DomainError } from '../errors.ts';
-import { capOutdated, nextPins, rankFocus } from '../rules/focus.ts';
+import { capOutdated, nextPins, rankedLines, rankFocus, shownCap } from '../rules/focus.ts';
 import { getSettings } from '../settings.ts';
 import { assertWeek } from './planning.ts';
 import { getOrCreatePlan, getPlanRow } from './unplanned.ts';
@@ -194,16 +194,12 @@ export async function refreshWeekFocus(ctx: Ctx, isoWeek: string, llm: Llm | nul
   return { focus: saveFocus(ctx, isoWeek, { items, source, at: ctxNowIso(ctx), top }), aiError };
 }
 
-/** By hand: N lines at most (one per focus, in order), empty ones dropped. */
+/** By hand: N lines at most (one per focus, in order); an empty one leaves its focus without a line (D-214). */
 export function setWeekFocus(ctx: Ctx, isoWeek: string, texts: string[]) {
   assertWeek(isoWeek);
   const f = weekFocusFacts(ctx, isoWeek);
-  const items = texts
-    .map(clean)
-    .filter(Boolean)
-    .slice(0, f.count)
-    .map((text) => ({ text, projectId: null }));
-  return saveFocus(ctx, isoWeek, { items, source: 'me', at: ctxNowIso(ctx), top: focusIds(f) });
+  const items = rankedLines(texts.map(clean), f.count).map((text) => ({ text, projectId: null }));
+  return shownCap(saveFocus(ctx, isoWeek, { items, source: 'me', at: ctxNowIso(ctx), top: focusIds(f) }));
 }
 
 /**
@@ -219,7 +215,7 @@ export function getWeekFocusBoard(ctx: Ctx, isoWeek: string) {
   // A line goes with its project; a line without one (written by hand) with the focus of the same rank.
   const capLine = (id: string, rank: number) =>
     cap?.items.find((i) => i.projectId === id)?.text ??
-    (cap?.items[rank - 1] && !cap.items[rank - 1]!.projectId ? cap.items[rank - 1]!.text : null);
+    (cap?.items[rank - 1] && !cap.items[rank - 1]!.projectId ? cap.items[rank - 1]!.text || null : null);
   const experienceMin = f.plan
     ? ctx.db
         .select({ d: task.durationMin })
@@ -259,7 +255,7 @@ export function getWeekFocusBoard(ctx: Ctx, isoWeek: string) {
     })),
     inbox: { ...f.inbox, pct: pct(f.inboxMin) },
     cap: cap && {
-      ...cap,
+      ...shownCap(cap),
       // A cap written before D-213 knows no focus: rewritten once, unless written by hand.
       outdated: capOutdated(cap.top ?? (cap.source === 'me' ? top : []), top),
     },
@@ -293,5 +289,6 @@ export function pinWeekFocus(ctx: Ctx, isoWeek: string, projectId: string, pinne
 
 export const getWeekFocus = (ctx: Ctx, isoWeek: string): WeekFocus | null => {
   assertWeek(isoWeek);
-  return getPlanRow(ctx, isoWeek)?.focus ?? null;
+  const focus = getPlanRow(ctx, isoWeek)?.focus;
+  return focus ? shownCap(focus) : null;
 };

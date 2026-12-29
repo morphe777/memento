@@ -2,7 +2,7 @@ import { and, asc, eq, inArray, schema, sql } from '@memento/db';
 // Domains, groups, meta-objectives, objectives, resources. Every mutation is audited (RB-15).
 import { audit, type Ctx, ctxNowIso, newId, tx } from '../context.ts';
 import { assertFound, DomainError } from '../errors.ts';
-import { checkCriticality, checkObjectiveDeadline } from '../rules/objectives.ts';
+import { checkCriticality, checkDeadlineNotBefore, checkObjectiveDeadline } from '../rules/objectives.ts';
 import { objectiveProgressPct } from '../rules/projects.ts';
 import { assertLink, isOpenableLink } from '../rules/vault.ts';
 import type {
@@ -340,6 +340,7 @@ export const getObjective = (ctx: Ctx, id: string) =>
 export function createObjective(ctx: Ctx, input: ObjectiveCreate) {
   return tx(ctx, () => {
     const quarter = checkObjectiveDeadline(input.deadline, input.quarter); // RB-05
+    checkDeadlineNotBefore(input.deadline, quarter);
     checkCriticality(input.criticality ?? 2);
     if (input.metaObjectiveId) getMetaObjective(ctx, input.metaObjectiveId);
     const id = newId();
@@ -367,6 +368,7 @@ export function updateObjective(ctx: Ctx, id: string, patch: ObjectivePatch) {
       deadline,
       patch.quarter ?? (patch.deadline ? undefined : before.quarter),
     );
+    if (deadline !== before.deadline || quarter !== before.quarter) checkDeadlineNotBefore(deadline, quarter);
     if (patch.criticality !== undefined) checkCriticality(patch.criticality);
     if (patch.metaObjectiveId) getMetaObjective(ctx, patch.metaObjectiveId);
     ctx.db

@@ -14,6 +14,7 @@ import { domainForPeople, personByName } from './persons.ts';
 import {
   normalizeTakenAt,
   PHOTO_WARN_COUNT,
+  type ProcessedPhoto,
   photosDir,
   processPhoto,
   removePhotoFiles,
@@ -226,14 +227,15 @@ export function outingTitle(day: string) {
   return `Sortie du ${d === 1 ? '1er' : d} ${frMonth(day.slice(0, 7))}`;
 }
 
-const localOf = (at: Date) => {
+/** The Paris wall clock of an instant, as `doneAt` is given to the task functions. */
+export const localOf = (at: Date) => {
   const c = parisClock(at);
   return `${c.date}T${c.time}`;
 };
 
 // ---------- Capture (EX-10, EXA-01) ----------
 export interface CaptureFile {
-  buf: Buffer;
+  buf: Buffer | ProcessedPhoto;
   meta?: PhotoMeta;
 }
 export interface CaptureResult {
@@ -475,14 +477,23 @@ function pointOf(s: SouvenirView): Point | null {
 export function attachCandidates(ctx: Ctx, s: SouvenirView) {
   const from = addDays(s.startDate, -2);
   const to = addDays(s.endDate ?? s.startDate, 2);
-  const week = isoWeekOf(s.startDate);
+  // CE-10 (D-159): read from the plan of that week, a task carried over since is in a later one too.
+  const thatWeek = new Set(
+    ctx.db
+      .select({ id: schema.weekPlanItem.taskId })
+      .from(schema.weekPlanItem)
+      .innerJoin(schema.weekPlan, eq(schema.weekPlan.id, schema.weekPlanItem.weekPlanId))
+      .where(eq(schema.weekPlan.isoWeek, isoWeekOf(s.startDate)))
+      .all()
+      .map((r) => r.id),
+  );
   return listTasks(ctx, { status: 'todo' })
     .filter((t) => t.isExperience && t.id !== s.taskId)
     .map((t) => {
       const reason =
         t.dueDate && t.dueDate >= from && t.dueDate <= to
           ? ('date' as const)
-          : t.plannedWeek === week
+          : thatWeek.has(t.id)
             ? ('week' as const)
             : null;
       return { taskId: t.id, title: t.title, dueDate: t.dueDate, plannedWeek: t.plannedWeek, reason };
@@ -580,7 +591,12 @@ export function mergeSouvenir(ctx: Ctx, id: string, intoId: string) {
 
 // ---------- Photos (EX-15, EX-20, EXA-03) ----------
 /** EX-15: a photo added to a souvenir (phone in the background, drag and drop on PC). */
-export async function addPhoto(ctx: Ctx, souvenirId: string, buf: Buffer, meta: PhotoMeta = {}) {
+export async function addPhoto(
+  ctx: Ctx,
+  souvenirId: string,
+  buf: Buffer | ProcessedPhoto,
+  meta: PhotoMeta = {},
+) {
   getSouvenirRow(ctx, souvenirId);
   const p = await processPhoto(buf);
   const dir = photosDir(ctx);
@@ -722,23 +738,27 @@ export function souvenirMap(ctx: Ctx, q: SouvenirListQuery = {}) {
 }
 
 /**
- * EX-52 « Il y a un an »: a souvenir of the same day in a past year, else of the same week (3 days around), the
- * most recent year first. Null when there is none (the card does not show).
+ * EX-52 « Il y a un an » (D-167): a souvenir of the same day in a past year, else of the same week (3 days around,
+ * New Year included); each time the most recent one first. Null when there is none (the card does not show).
  */
 export function onThisDay(ctx: Ctx) {
   const today = parisDate(ctxNow(ctx));
   const year = Number(today.slice(0, 4));
-  const past = listSouvenirs(ctx).filter(
-    (s) => s.status === 'saved' && Number(s.startDate.slice(0, 4)) < year,
-  );
-  const gap = (s: SouvenirView) => {
-    const same = `${today.slice(0, 4)}${s.startDate.slice(4)}`;
-    return Number.isNaN(Date.parse(same)) ? 99 : Math.abs(daysBetween(today, same));
-  };
-  const best = past
-    .map((s) => ({ s, gap: gap(s) }))
-    .filter((x) => x.gap <= 3)
-    .sort((a, b) => a.gap - b.gap || b.s.startDate.localeCompare(a.s.startDate))[0];
+  // The anniversary nearest to today: around New Year, it falls in the year before or after.
+  const nearest = (s: SouvenirView) =>
+    [year - 1, year, year + 1]
+      .map((y) => ({ y, day: `${y}${s.startDate.slice(4)}` }))
+      .filter((a) => !Number.isNaN(Date.parse(a.day)))
+      .map((a) => ({
+        gap: Math.abs(daysBetween(today, a.day)),
+        yearsAgo: a.y - Number(s.startDate.slice(0, 4)),
+      }))
+      .sort((a, b) => a.gap - b.gap)[0];
+  const best = listSouvenirs(ctx)
+    .filter((s) => s.status === 'saved')
+    .map((s) => ({ s, ...nearest(s) }))
+    .filter((x) => x.gap <= 3 && x.yearsAgo >= 1)
+    .sort((a, b) => Number(b.gap === 0) - Number(a.gap === 0) || a.yearsAgo - b.yearsAgo || a.gap - b.gap)[0];
   if (!best) return null;
-  return { ...best.s, yearsAgo: year - Number(best.s.startDate.slice(0, 4)), sameDay: best.gap === 0 };
+  return { ...best.s, yearsAgo: best.yearsAgo, sameDay: best.gap === 0 };
 }

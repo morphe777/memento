@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import sharp from 'sharp';
 import { vi } from 'vitest';
-import { clearPlacesCache, setUrlLookup } from '../src/index.ts';
+import { clearPlacesCache, setUrlGet, setUrlLookup } from '../src/index.ts';
 import { makeCtx } from './helpers.ts';
 
 const rational = (deg: number) => {
@@ -100,6 +100,15 @@ export function stubNetwork(...routes: Route[]) {
   });
   vi.stubGlobal('fetch', fetch);
   setUrlLookup(async (host) => [{ address: host.startsWith('intranet') ? '192.168.1.10' : '93.184.216.34' }]);
+  setUrlGet(async (url) => {
+    const res = await globalThis.fetch(url);
+    return {
+      status: res.status,
+      location: res.headers.get('location'),
+      contentType: res.headers.get('content-type') ?? '',
+      body: Buffer.from(await res.arrayBuffer()),
+    };
+  });
   return calls;
 }
 
@@ -114,6 +123,7 @@ export const osmRoutes: Route = (url) => {
 export function resetNetwork() {
   vi.unstubAllGlobals();
   setUrlLookup(null);
+  setUrlGet(null);
   clearPlacesCache();
 }
 

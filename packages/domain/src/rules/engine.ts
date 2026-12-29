@@ -349,6 +349,26 @@ export function scoreCandidates(input: EngineInput): ScoredTask[] {
   return out.sort((a, b) => b.score - a.score || a.taskId.localeCompare(b.taskId));
 }
 
+/** RB-06, D-17: due this week too, and waiting only for tasks already pre-checked: pre-checked after them. */
+function dueAfter(P: Prepared, free: ScoredTask[]): ScoredTask[] {
+  const chosen = new Set(free.map((s) => s.taskId));
+  const added: ScoredTask[] = [];
+  for (let before = -1; before !== added.length; ) {
+    before = added.length;
+    for (const p of P.input.projects) {
+      if (!eligibleProject(p)) continue;
+      const ptasks = P.tasksByProject.get(p.id) ?? [];
+      const avail = availableTaskIds(ptasks, p.sequenceMode, chosen, P.input.taskDeps);
+      for (const t of ptasks) {
+        if (!avail.has(t.id) || chosen.has(t.id) || !t.dueDate || t.dueDate > P.sunday) continue;
+        chosen.add(t.id);
+        added.push(scoreTask(P, t));
+      }
+    }
+  }
+  return added;
+}
+
 export interface Proposal {
   week: { taskId: string; score: number; why: string }[];
   bonus: { taskId: string; score: number; why: string }[];
@@ -361,9 +381,10 @@ export interface Proposal {
 export function propose(input: EngineInput): Proposal {
   const P = prepare(input);
   const scored = scoreCandidates(input);
-  const week = scored.filter((s) => s.mandatory).map(({ taskId, score, why }) => ({ taskId, score, why }));
+  const free = scored.filter((s) => s.mandatory);
+  const week = [...free, ...dueAfter(P, free)].map(({ taskId, score, why }) => ({ taskId, score, why }));
   const weekIds = new Set(week.map((w) => w.taskId));
-  const page = buildPlanningPage(input, new Map(week.map((w) => [w.taskId, 'week' as Selection])));
+  const page = buildPlanningPage(input, new Map(free.map((w) => [w.taskId, 'week' as Selection])));
   const visibleIds = page.groups
     .filter((g) => g.key !== 'inbox')
     .flatMap((g) => g.cards.flatMap((c) => c.tasks.filter((t) => !t.locked).map((t) => t.taskId)));
@@ -426,6 +447,8 @@ export interface PageCard {
 
 /** Inbox bin shows this many tasks (closest deadlines first); chosen tasks always stay visible (D-37). */
 export const INBOX_VISIBLE = 3;
+/** D-178: « Envies » shows 5 of them, the others folded. */
+export const ENVIES_VISIBLE = 5;
 
 export interface PageGroup {
   key: 'inbox' | 'month' | 'bonus' | 'consider' | 'envies';
@@ -549,8 +572,8 @@ export function buildPlanningPage(input: EngineInput, chosen: Map<string, Select
     .filter((t) => t.status === 'todo')
     .sort((a, b) => a.title.localeCompare(b.title, 'fr') || a.id.localeCompare(b.id))
     .map((t) => ({ ...row(t, false), why: '' }));
-  const envieShown = envieRows.filter((r, i) => i < INBOX_VISIBLE || r.selection);
-  const envieFolded = envieRows.filter((r, i) => !(i < INBOX_VISIBLE || r.selection));
+  const envieShown = envieRows.filter((r, i) => i < ENVIES_VISIBLE || r.selection);
+  const envieFolded = envieRows.filter((r, i) => !(i < ENVIES_VISIBLE || r.selection));
 
   const card = (p: EngineProject, visibleBase: number): { card: PageCard; best: number } => {
     const ptasks = P.tasksByProject.get(p.id) ?? [];
@@ -616,7 +639,7 @@ export function buildPlanningPage(input: EngineInput, chosen: Map<string, Select
   );
   const others = eligible
     .filter((p) => !inMonth(P, p))
-    .map((p) => ({ p, ...card(p, 1), guard: p.domainIds.some((id) => guarded.has(id)) }))
+    .map((p) => ({ p, ...card(p, 1), guard: guarded.has(p.domainIds[0]) }))
     .filter((x) => x.card.tasks.some((t) => !t.locked || t.selection));
   others.sort(
     (a, b) =>
@@ -627,9 +650,9 @@ export function buildPlanningPage(input: EngineInput, chosen: Map<string, Select
   );
   // D-79: « + Tâche d'un autre projet »: every other eligible project, all its pending tasks, by title.
   const consideredIds = new Set(considered.map((x) => x.p.id));
-  const more = others
-    .filter((x) => !consideredIds.has(x.p.id))
-    .map((x) => card(x.p, Number.POSITIVE_INFINITY).card)
+  const more = eligible
+    .filter((p) => !inMonth(P, p) && !consideredIds.has(p.id))
+    .map((p) => card(p, Number.POSITIVE_INFINITY).card)
     .sort((a, b) => a.title.localeCompare(b.title));
 
   const groups: PageGroup[] = [
@@ -831,8 +854,7 @@ export function summarize(
         avoided.length === 1
           ? `« ${avoided[0]!.title} » reportée ${avoided[0]!.postponeCount} fois : à découper ?`
           : `${avoided.length} tâches reportées 3 fois ou plus : à découper ?`,
-      items:
-        avoided.length > 1 ? avoided.map((t) => ({ id: t.id, title: t.title, type: 'task' })) : undefined,
+      items: avoided.map((t) => ({ id: t.id, title: t.title, type: 'task' })),
     });
   const rank = { critical: 0, warn: 1, info: 2, ok: 3 };
   alerts.sort((x, y) => rank[x.level] - rank[y.level]);

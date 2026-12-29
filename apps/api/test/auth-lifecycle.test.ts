@@ -25,6 +25,17 @@ async function start() {
   return { db, app, login, get };
 }
 
+describe('M-16 a GET never writes', () => {
+  it('reading the Web Push key changes nothing in the database', async () => {
+    const { db, login, get } = await start();
+    const cookie = await login();
+    const before = db.select().from(schema.setting).all();
+    const res = await get('/notify/push/key', { cookie });
+    expect(res.json().publicKey).toMatch(/^[\w-]{80,}$/);
+    expect(db.select().from(schema.setting).all()).toEqual(before);
+  });
+});
+
 describe('H-14 sessions and tokens end', () => {
   it('an expired session is refused and removed', async () => {
     const { db, login, get } = await start();

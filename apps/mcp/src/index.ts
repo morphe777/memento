@@ -1,5 +1,5 @@
 // Mémento MCP server (G-07, F-24). Thin layer: every tool = one or two REST API calls.
-// Auth: the caller's bearer token (Configuration › Accès) is forwarded to the API, so each agent is journaled
+// Auth: the caller's bearer token (Configuration › Sécurité) is forwarded to the API, so each agent is journaled
 // as ai:<token name> and visible in "À revoir". No business logic and no secret stored here.
 import { createServer, type IncomingMessage } from 'node:http';
 import * as S from '@memento/domain/schemas';
@@ -23,6 +23,8 @@ function apiClient(token: string): Call {
         ...(body !== undefined ? { 'content-type': 'application/json' } : {}),
       },
       body: body !== undefined ? JSON.stringify(body) : undefined,
+    }).catch(() => {
+      throw new ApiFailure(503, { message: 'API Mémento injoignable.' });
     });
     const text = await res.text();
     const data = text ? JSON.parse(text) : null;
@@ -254,11 +256,11 @@ export function buildServer(call: Call, canWrite = true) {
     "Vue d'ensemble : domaines par priorité, objectifs actifs, projets du mois, semaine en cours (budget, fait, today = tâches choisies pour aujourd'hui, D-220), alertes de planification.",
     {},
     async () => {
-      const week = await currentWeek(call);
+      const [week, month] = await Promise.all([currentWeek(call), currentMonth(call)]);
       const [domains, objectives, monthProjects, execution, plan] = await Promise.all([
         call('GET', '/domains'),
         call('GET', '/objectives?status=active'),
-        call('GET', p`/projects${qs({ status: 'active', month: new Date().toISOString().slice(0, 7) })}`),
+        call('GET', p`/projects${qs({ status: 'active', month })}`),
         call('GET', p`/weeks/${week}/execution`),
         call('GET', p`/week-plans/${week}`),
       ]);
@@ -334,7 +336,7 @@ export function buildServer(call: Call, canWrite = true) {
 
   tool(
     'list_projects',
-    'Liste les projets (statuts séparés par des virgules : idea,active,paused,done,abandoned ; groupe ; domaine ; mois AAAA-MM), avec leur nom court (shortName) et leur page dans le vault (vaultPath).',
+    'Liste les projets (statuts séparés par des virgules : idea,ready,active,paused,done,abandoned ; groupe ; domaine ; mois AAAA-MM), avec leur nom court (shortName) et leur page dans le vault (vaultPath).',
     S.projectListQuery.shape,
     (a) => call('GET', p`/projects${qs(a)}`),
   );
@@ -880,7 +882,7 @@ const http = createServer(async (req, res) => {
   if (!token) {
     res
       .writeHead(401, { 'content-type': 'application/json', 'www-authenticate': 'Bearer' })
-      .end('{"error":"Bearer token required (Configuration › Accès)"}');
+      .end('{"error":"Bearer token required (Configuration › Sécurité)"}');
     return;
   }
   if (req.method !== 'POST') {
@@ -890,8 +892,10 @@ const http = createServer(async (req, res) => {
   try {
     const body = await readJson(req);
     const call = apiClient(token);
-    const me = (await call('GET', '/auth/me')) as { canWrite?: boolean };
-    const server = buildServer(call, me.canWrite !== false);
+    const me = (await call('GET', '/auth/me')) as { authenticated: boolean; canWrite?: boolean };
+    // D-146: an unknown or revoked token stops here (/auth/me answers 200 « not authenticated »).
+    if (!me.authenticated) throw new ApiFailure(401, { message: 'Jeton inconnu ou révoqué.' });
+    const server = buildServer(call, me.canWrite === true);
     const transport = new StreamableHTTPServerTransport({
       sessionIdGenerator: undefined,
       enableJsonResponse: true,

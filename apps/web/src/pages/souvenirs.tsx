@@ -2,9 +2,9 @@
 // souvenir sheet (full-screen gallery, mini-map, editing, photos added by drag and drop), the journal by month
 // and the map. Every rule is in the API; the screens show what it returns.
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, useCanGoBack, useNavigate, useRouter } from '@tanstack/react-router';
+import { Link, useNavigate } from '@tanstack/react-router';
 import { type ReactNode, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { Breadcrumb } from '../components/shell.tsx';
+import { BackLink, Breadcrumb, PageError } from '../components/shell.tsx';
 import { SouvenirLeaflet } from '../components/souvenir-map-lazy.tsx';
 import {
   Avatar,
@@ -328,12 +328,31 @@ function useUploads(id: string) {
   return state;
 }
 
+/** Deleting a photo erases its files: always confirmed. */
+function RemovePhotoDialog({ photoId, onClose }: { photoId: string | null; onClose: () => void }) {
+  const remove = useAction((id: string) => del(`/photos/${id}`), {
+    onSuccess: onClose,
+    toast: 'Photo supprimée.',
+  });
+  return (
+    <ConfirmDialog
+      open={!!photoId}
+      title="Supprimer la photo ?"
+      busy={remove.isPending}
+      onClose={onClose}
+      onConfirm={() => photoId && remove.mutate(photoId)}
+    >
+      Elle est retirée du souvenir et effacée définitivement.
+    </ConfirmDialog>
+  );
+}
+
 function PhotoStrip({ s, editable = true }: { s: Souvenir; editable?: boolean }) {
   const qc = useQueryClient();
   const up = useUploads(s.id);
   const refresh = () => qc.invalidateQueries({ queryKey: ['souvenir', s.id] });
   const cover = useAction((photoId: string) => post(`/souvenirs/${s.id}/cover`, { photoId }));
-  const remove = useAction((photoId: string) => del(`/photos/${photoId}`));
+  const [removing, setRemoving] = useState<string | null>(null);
   const add = async (files: File[]) => {
     if (!files.length) return;
     queueUploads(s.id, await preparePhotos(files), refresh);
@@ -342,6 +361,7 @@ function PhotoStrip({ s, editable = true }: { s: Souvenir; editable?: boolean })
   const mb = up ? (up.bytes / 1_000_000).toFixed(1).replace('.', ',') : null;
   return (
     <div>
+      <RemovePhotoDialog photoId={removing} onClose={() => setRemoving(null)} />
       <Label
         aside={
           up
@@ -375,7 +395,7 @@ function PhotoStrip({ s, editable = true }: { s: Souvenir; editable?: boolean })
                 type="button"
                 className="photo-x"
                 aria-label="Retirer la photo"
-                onClick={() => remove.mutate(p.id)}
+                onClick={() => setRemoving(p.id)}
               >
                 ✕
               </button>
@@ -458,7 +478,8 @@ export function SouvenirVerifyPage({ id }: { id: string }) {
     onSuccess: (s) => navigate({ to: '/souvenirs/$id', params: { id: s.id }, replace: true }),
     toast: 'Photos ajoutées au souvenir existant.',
   });
-  if (q.isError) return <ErrorBox error={q.error} />;
+  if (q.isError && !q.data)
+    return <PageError error={q.error} to="/experiences" search={{ onglet: 'vecues' }} />;
   if (!q.data || !f) return <Loading />;
   const s = q.data;
   const draft = s.status === 'draft';
@@ -633,11 +654,6 @@ function Gallery({ s, start, onClose }: { s: Souvenir; start: number; onClose: (
 // ---------- Souvenir sheet (EX-50, EX-15) ----------
 export function SouvenirPage({ id }: { id: string }) {
   const navigate = useNavigate();
-  const router = useRouter();
-  const canGoBack = useCanGoBack();
-  // Back where one came from (journal, map, week…), the journal when the sheet was opened directly.
-  const back = () =>
-    canGoBack ? router.history.back() : navigate({ to: '/experiences', search: { onglet: 'vecues' } });
   const qc = useQueryClient();
   const q = useSouvenir(id);
   const dl = useDomainLookup();
@@ -662,7 +678,10 @@ export function SouvenirPage({ id }: { id: string }) {
     if (q.data && f) {
       const b = bodyOf(q.data, f, domainTouched);
       if (!f.title.trim()) return toast('Le titre est obligatoire.', 'error');
-      if (Object.keys(b).length) save.mutate(b);
+      if (Object.keys(b).length) {
+        if (!save.isPending) save.mutate(b, { onSuccess: () => setEditing(false) });
+        return;
+      }
     }
     setEditing(false);
   };
@@ -674,7 +693,7 @@ export function SouvenirPage({ id }: { id: string }) {
     patch(`/photos/${photoId}`, { position }),
   );
   const cover = useAction((photoId: string) => post(`/souvenirs/${id}/cover`, { photoId }));
-  const removePhoto = useAction((photoId: string) => del(`/photos/${photoId}`));
+  const [removing, setRemoving] = useState<string | null>(null);
   const route = useMemo(
     () =>
       (q.data?.photos ?? [])
@@ -698,7 +717,8 @@ export function SouvenirPage({ id }: { id: string }) {
         : route.map((p, i) => ({ key: String(i), ...p, title: `Photo ${i + 1}` })),
     [q.data, route],
   );
-  if (q.isError) return <ErrorBox error={q.error} />;
+  if (q.isError && !q.data)
+    return <PageError error={q.error} to="/experiences" search={{ onglet: 'vecues' }} />;
   if (!q.data) return <Loading />;
   const s = q.data;
   const set = <K extends keyof FormState>(k: K, v: FormState[K]) => setF((x) => (x ? { ...x, [k]: v } : x));
@@ -727,9 +747,7 @@ export function SouvenirPage({ id }: { id: string }) {
       onDrop={drop}
     >
       <div>
-        <button type="button" className="link-btn text-[14px] mb-2" onClick={back}>
-          ‹ Retour
-        </button>
+        <BackLink to="/experiences" search={{ onglet: 'vecues' }} />
         <Breadcrumb
           items={[
             { label: 'Expériences', to: '/experiences', search: { onglet: 'vecues' } },
@@ -835,7 +853,7 @@ export function SouvenirPage({ id }: { id: string }) {
                     type="button"
                     className="photo-x"
                     aria-label="Retirer la photo"
-                    onClick={() => removePhoto.mutate(p.id)}
+                    onClick={() => setRemoving(p.id)}
                   >
                     ✕
                   </button>
@@ -960,6 +978,7 @@ export function SouvenirPage({ id }: { id: string }) {
         </div>
       </div>
       {gallery !== null && <Gallery s={s} start={gallery} onClose={() => setGallery(null)} />}
+      <RemovePhotoDialog photoId={removing} onClose={() => setRemoving(null)} />
       <Panel
         open={editing && !!f}
         onClose={closeEdit}

@@ -27,17 +27,19 @@ function absolute(req: FastifyRequest, ctx: D.Ctx, path: string) {
   return `${base.replace(/\/$/, '')}${path}`;
 }
 
+type ReceivedFile = { buf: Buffer; name: string; mime: string };
 /**
+ * `read` handles each file as it arrives, so that a capture of many photos never holds them all in memory.
  * The files, the `meta` field (JSON) and the `captureId` field (plain text: D-179, the iPhone Shortcut sends its
  * photos one by one with one id, typed without JSON quotes) of a multipart request.
  */
-async function readMultipart(req: FastifyRequest) {
-  const files: { buf: Buffer; name: string; mime: string }[] = [];
+async function readMultipart<T>(req: FastifyRequest, read: (f: ReceivedFile) => T | Promise<T>) {
+  const files: T[] = [];
   let meta: unknown = {};
   let captureId: string | null = null;
   for await (const part of req.parts()) {
     if (part.type === 'file')
-      files.push({ buf: await part.toBuffer(), name: part.filename, mime: part.mimetype });
+      files.push(await read({ buf: await part.toBuffer(), name: part.filename, mime: part.mimetype }));
     else if (part.fieldname === 'captureId' && typeof part.value === 'string' && part.value.trim())
       captureId = part.value.trim();
     else if (part.fieldname === 'meta' && typeof part.value === 'string' && part.value.trim()) {
@@ -72,9 +74,9 @@ export function registerSouvenirRoutes(api: FastifyInstance, deps: Deps) {
     let body: unknown = req.body;
     let files: D.CaptureFile[] = [];
     if (req.isMultipart()) {
-      const m = await readMultipart(req);
+      const m = await readMultipart(req, async (f) => ({ buf: await D.processPhoto(f.buf) }));
       body = { photos: [], ...(m.meta as object) };
-      files = m.files.map((f) => ({ buf: f.buf }));
+      files = m.files;
       if (!files.length && !('url' in (body as object)) && !('lat' in (body as object)))
         throw new D.DomainError('NO_PHOTO', 'Aucune photo reçue.');
     }
@@ -84,9 +86,7 @@ export function registerSouvenirRoutes(api: FastifyInstance, deps: Deps) {
   });
   // 03 §4 step 0: what reached the server (sizes, formats, date and position read), nothing written.
   s.post('/captures/test', { schema: tag('Souvenirs') }, async (req) => {
-    const m = req.isMultipart() ? await readMultipart(req) : { files: [], meta: req.body ?? {} };
-    const files = [];
-    for (const f of m.files) {
+    const describe = async (f: ReceivedFile) => {
       const info = await D.processPhoto(f.buf).then(
         (p) => ({
           ok: true,
@@ -97,9 +97,10 @@ export function registerSouvenirRoutes(api: FastifyInstance, deps: Deps) {
         }),
         (e: Error & { code?: string }) => ({ ok: false, error: e.code ?? e.message }),
       );
-      files.push({ name: f.name, mime: f.mime, bytes: f.buf.length, ...info });
-    }
-    return { received: { files: files.length, meta: m.meta }, files };
+      return { name: f.name, mime: f.mime, bytes: f.buf.length, ...info };
+    };
+    const m = req.isMultipart() ? await readMultipart(req, describe) : { files: [], meta: req.body ?? {} };
+    return { received: { files: m.files.length, meta: m.meta }, files: m.files };
   });
 
   // ---------- Souvenirs (EXA-02 to EXA-04, EX-50 to EX-52) ----------
@@ -146,7 +147,7 @@ export function registerSouvenirRoutes(api: FastifyInstance, deps: Deps) {
   // One photo per request (multipart: the file and an optional `meta` { takenAt, lat, lng }).
   s.post('/souvenirs/:id/photos', { schema: { ...tag('Souvenirs'), params: D.idParam } }, async (req) => {
     if (!req.isMultipart()) throw new D.DomainError('NO_PHOTO', 'Envoi multipart attendu (champ fichier).');
-    const m = await readMultipart(req);
+    const m = await readMultipart(req, (f) => f);
     if (m.files.length !== 1) throw new D.DomainError('NO_PHOTO', 'Une photo par envoi.');
     const meta = D.photoMeta.parse(m.meta ?? {});
     return D.addPhoto(ctx(req), req.params.id, m.files[0].buf, meta);

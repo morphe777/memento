@@ -17,5 +17,6 @@ export {
   sql,
 } from 'drizzle-orm';
 export * from './client.ts';
+export * from './data-folder.ts';
 export * as schema from './schema.ts';
 export * from './schema.ts';

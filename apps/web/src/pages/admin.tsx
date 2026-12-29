@@ -4,7 +4,7 @@ import { arrayMove, SortableContext, useSortable, verticalListSortingStrategy } 
 import { CSS } from '@dnd-kit/utilities';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
-import { Fragment, type ReactNode, useEffect, useState } from 'react';
+import { Fragment, type ReactNode, useEffect, useRef, useState } from 'react';
 import { ProjectCountButton, ProjectsOfPanel } from '../components/projects-of.tsx';
 import { PushConfig } from '../components/push.tsx';
 import { SaveBar, SaveScope, useSaveEntry } from '../components/save-bar.tsx';
@@ -15,6 +15,7 @@ import {
   ConfirmDialog,
   DateInput,
   Empty,
+  ErrorBox,
   Field,
   InfoTip,
   Loading,
@@ -23,7 +24,7 @@ import {
   Section,
   Tabs,
 } from '../components/ui.tsx';
-import { ApiError, del, get, patch, post, put } from '../lib/api.ts';
+import { ApiError, changedFields, del, get, patch, post, put } from '../lib/api.ts';
 import { ACTION_LABEL, ENTITY_LABEL, fmtDate, fmtDateTime } from '../lib/format.ts';
 import { toast, useAction, useDomainLookup, useGroups, useMe, useSettings } from '../lib/hooks.ts';
 import type { AiCheck, AiStatus, Change, Domain, Settings } from '../lib/types.ts';
@@ -127,6 +128,7 @@ export function ReviewPage() {
       </div>
       <section className="card overflow-hidden">
         {q.isLoading && <Loading />}
+        {q.isError && <ErrorBox error={q.error} />}
         {q.data?.length === 0 && <Empty>Rien à revoir.</Empty>}
         {q.data?.map((c) => (
           <div key={c.id} className="row-line flex items-center gap-3" style={{ padding: '10px 16px' }}>
@@ -266,6 +268,12 @@ export function ConfigPage({ onglet }: { onglet: string }) {
   useEffect(() => {
     if (anchor && settings.data) document.getElementById(anchor)?.scrollIntoView({ block: 'start' });
   }, [anchor, settings.data]);
+  // Narrow screen: the open tab is scrolled into view.
+  const tabs = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const on = tabs.current?.querySelector<HTMLElement>('[aria-selected="true"]');
+    if (on && tabs.current) tabs.current.scrollLeft = on.offsetLeft - 16;
+  }, [tab]);
   const blocks = CONFIG_BLOCKS[tab] ?? [];
   return (
     <div className="flex flex-col gap-6">
@@ -279,7 +287,7 @@ export function ConfigPage({ onglet }: { onglet: string }) {
         <PageHeader title="Configuration" />
       </div>
       <div className="flex flex-col gap-3">
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto" ref={tabs}>
           <Tabs
             value={tab}
             onChange={(v) => navigate({ to: '/configuration/$onglet', params: { onglet: v } })}
@@ -304,7 +312,9 @@ export function ConfigPage({ onglet }: { onglet: string }) {
           </nav>
         )}
       </div>
-      {!settings.data ? (
+      {settings.isError && !settings.data ? (
+        <ErrorBox error={settings.error} />
+      ) : !settings.data ? (
         <Loading />
       ) : tab === 'organisation' ? (
         <SaveScope>
@@ -479,7 +489,7 @@ function SettingsForm({ tab, settings }: { tab: ConfigTab; settings: Settings })
     }
     if (tab === 'ia' && aiKey.trim()) {
       try {
-        await put('/ai/key', { provider: s['ai.provider'], key: aiKey });
+        await put('/ai/key', { provider: s['ai.provider'], key: aiKey, baseUrl: s['ai.base_url'] });
         setAiKey('');
       } catch (e) {
         toast(e instanceof ApiError ? e.message : 'Clé non enregistrée', 'error');
@@ -789,9 +799,11 @@ function SettingsForm({ tab, settings }: { tab: ConfigTab; settings: Settings })
                 label="Garde-fous Santé / Famille : fenêtre (semaines)"
                 info={
                   <>
-                    Aucune heure faite en <b>Santé</b> ou en <b>Famille</b> sur ces dernières semaines :
-                    Planifier alerte et remonte un projet de ce domaine. Les domaines sont reconnus par leur
-                    nom.
+                    <span className="tip-p">
+                      <b>Aucune heure faite en Santé ou en Famille</b> sur ces dernières semaines : Planifier
+                      alerte et remonte un projet de ce domaine.
+                    </span>
+                    <span className="tip-p">Les domaines sont reconnus par leur nom.</span>
                   </>
                 }
               >
@@ -804,10 +816,16 @@ function SettingsForm({ tab, settings }: { tab: ConfigTab; settings: Settings })
             title="Rapports"
             info={
               <>
-                <b>Rythme</b> d'une semaine = heures faites ÷ budget. Il colore l'indicateur des rapports :{' '}
-                <span style={{ color: 'var(--status-orange)' }}>sous-productif</span>, bon rythme,{' '}
-                <span style={{ color: 'var(--status-red)' }}>surproductif</span> (signal de surcharge plutôt
-                que de réussite).
+                <span className="tip-p">
+                  Le <b>rythme</b> d'une semaine :
+                </span>
+                <span className="tip-f">heures faites ÷ budget</span>
+                <span className="tip-p">
+                  Il colore l'indicateur des rapports :{' '}
+                  <span style={{ color: 'var(--status-orange)' }}>sous-productif</span>, bon rythme,{' '}
+                  <span style={{ color: 'var(--status-red)' }}>surproductif</span> (signal de surcharge plutôt
+                  que de réussite).
+                </span>
               </>
             }
           >
@@ -911,8 +929,12 @@ function SettingsForm({ tab, settings }: { tab: ConfigTab; settings: Settings })
                 label="Bilan du soir"
                 info={
                   <>
-                    Heure de Paris. Le bilan couvre <b>les 24 h</b> depuis le précédent. Rien le dimanche, et
-                    le samedi seulement si tu as fait quelque chose.
+                    <span className="tip-p">
+                      Le bilan couvre <b>les 24 h</b> depuis le précédent (heure de Paris).
+                    </span>
+                    <span className="tip-p">
+                      Rien le dimanche, et le samedi seulement si tu as fait quelque chose.
+                    </span>
                   </>
                 }
               >
@@ -926,7 +948,17 @@ function SettingsForm({ tab, settings }: { tab: ConfigTab; settings: Settings })
               </Field>
               <Field
                 label="Rapports du mois et du trimestre"
-                info="Le 1er du mois, et le 1er jour du trimestre. Serveur arrêté : rattrapés au redémarrage."
+                info={
+                  <>
+                    <span className="tip-p">
+                      Figés <b>à cette heure</b>, le 1er du mois et le 1er jour du trimestre.
+                    </span>
+                    <span className="tip-p">
+                      Le rapport du mois attend aussi celui de <b>sa dernière semaine</b>.
+                    </span>
+                    <span className="tip-p">Serveur arrêté : rattrapés au redémarrage.</span>
+                  </>
+                }
               >
                 <input
                   type="time"
@@ -1059,7 +1091,21 @@ function DomainsConfig() {
     colorDark: d.colorDark,
   });
   const [drafts, setDrafts] = useState<Record<string, DomainFields>>({});
-  useEffect(() => setDrafts(Object.fromEntries(dl.domains.map((d) => [d.id, fieldsOf(d)]))), [dl.domains]);
+  // What is typed and not saved stays when the list comes back (after a creation, an archive…).
+  const start = useRef<Record<string, DomainFields>>({});
+  useEffect(() => {
+    const fresh = Object.fromEntries(dl.domains.map((d) => [d.id, fieldsOf(d)]));
+    const was = start.current;
+    start.current = fresh;
+    setDrafts((ds) =>
+      Object.fromEntries(
+        Object.entries(fresh).map(([id, f]) => {
+          const typed = ds[id] && was[id] ? changedFields(ds[id], was[id]) : {};
+          return [id, { ...f, ...typed }];
+        }),
+      ),
+    );
+  }, [dl.domains]);
   const changed = dl.domains.filter(
     (d) => drafts[d.id] && JSON.stringify(drafts[d.id]) !== JSON.stringify(fieldsOf(d)),
   );
@@ -1322,7 +1368,6 @@ function GroupsConfig() {
     const d = drafts[g.id];
     return d && (d.name.trim() !== g.name || d.domainId !== g.domainId);
   });
-  useEffect(() => setDrafts({}), [groups.data]);
   useSaveEntry('groups', {
     dirty: changedGroups.length > 0,
     valid: changedGroups.every((g) => drafts[g.id].name.trim() !== ''),
@@ -1331,9 +1376,13 @@ function GroupsConfig() {
         changedGroups.map((g) =>
           patch(`/groups/${g.id}`, { name: drafts[g.id].name.trim(), domainId: drafts[g.id].domainId }),
         ),
-      ),
+      ).then(() => setDrafts({})),
   });
-  const remove = useAction((id: string) => del(`/groups/${id}`), { toast: 'Groupe supprimé.' });
+  const [deleting, setDeleting] = useState<{ id: string; name: string } | null>(null);
+  const remove = useAction((id: string) => del(`/groups/${id}`), {
+    onSuccess: () => setDeleting(null),
+    toast: 'Groupe supprimé.',
+  });
   const [sortBy, setSortBy] = useState<'domain' | 'alpha'>('domain');
   const rank = (id: string) => dl.get(id)?.priorityRank ?? 99;
   const sorted = [...(groups.data ?? [])].sort(
@@ -1447,7 +1496,7 @@ function GroupsConfig() {
                   className="btn btn-sm btn-ghost"
                   disabled={g.projectCount > 0}
                   title={g.projectCount ? 'Contient des projets' : 'Supprimer'}
-                  onClick={() => remove.mutate(g.id)}
+                  onClick={() => setDeleting(g)}
                 >
                   Supprimer
                 </button>
@@ -1456,6 +1505,15 @@ function GroupsConfig() {
           ))}
         </div>
       </Section>
+      <ConfirmDialog
+        open={!!deleting}
+        title="Supprimer le groupe ?"
+        busy={remove.isPending}
+        onClose={() => setDeleting(null)}
+        onConfirm={() => deleting && remove.mutate(deleting.id)}
+      >
+        « {deleting?.name} » sera supprimé définitivement. Il ne contient aucun projet.
+      </ConfirmDialog>
       {listed && (
         <ProjectsOfPanel
           title={`Projets · ${listed.name}`}
@@ -1495,7 +1553,9 @@ function AccessConfig() {
   });
   const revoke = useAction((id: string) => del(`/tokens/${id}`), { toast: 'Jeton révoqué.' });
   // D-183: a revoked token can be deleted: its name is free again.
+  const [deleting, setDeleting] = useState<TokenRow | null>(null);
   const remove = useAction((id: string) => del(`/tokens/${id}`), {
+    onSuccess: () => setDeleting(null),
     toast: 'Jeton supprimé : son nom est libre.',
   });
   return (
@@ -1564,7 +1624,7 @@ function AccessConfig() {
                 type="button"
                 className="btn btn-sm"
                 title="Efface la ligne ; un nouveau jeton peut reprendre ce nom."
-                onClick={() => remove.mutate(t.id)}
+                onClick={() => setDeleting(t)}
               >
                 Supprimer
               </button>
@@ -1577,6 +1637,15 @@ function AccessConfig() {
         ))}
         {tokens.data?.length === 0 && <Empty>Aucun jeton.</Empty>}
       </div>
+      <ConfirmDialog
+        open={!!deleting}
+        title="Supprimer le jeton ?"
+        busy={remove.isPending}
+        onClose={() => setDeleting(null)}
+        onConfirm={() => deleting && remove.mutate(deleting.id)}
+      >
+        « {deleting?.name} » est déjà révoqué. Sa ligne disparaît et son nom redevient libre.
+      </ConfirmDialog>
       <form
         className="flex flex-wrap gap-2"
         onSubmit={(e) => {
@@ -1588,6 +1657,7 @@ function AccessConfig() {
           value={name}
           onChange={(e) => setName(e.target.value)}
           placeholder="Nom (ex. claude, n8n)"
+          aria-label="Nom du jeton"
           style={{ flex: '1 1 200px' }}
         />
         <select
@@ -2042,6 +2112,7 @@ function VacationsConfig() {
   const q = useQuery({ queryKey: ['vacations'], queryFn: () => get<Vacations>('/vacations') });
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
+  const [deleting, setDeleting] = useState<string | null>(null);
   const run = async (fn: () => Promise<unknown>, done: string) => {
     try {
       await fn();
@@ -2082,17 +2153,24 @@ function VacationsConfig() {
               <span>
                 {p.from === p.to ? `Le ${fmtDate(p.from)}` : `Du ${fmtDate(p.from)} au ${fmtDate(p.to)}`}
               </span>
-              <button
-                type="button"
-                className="btn btn-sm"
-                onClick={() => run(() => del(`/vacations/${p.from}`), 'Période supprimée.')}
-              >
+              <button type="button" className="btn btn-sm" onClick={() => setDeleting(p.from)}>
                 Supprimer
               </button>
             </li>
           ))}
         </ul>
       )}
+      <ConfirmDialog
+        open={!!deleting}
+        title="Supprimer ces vacances ?"
+        onClose={() => setDeleting(null)}
+        onConfirm={() => {
+          run(() => del(`/vacations/${deleting}`), 'Période supprimée.');
+          setDeleting(null);
+        }}
+      >
+        Les messages reprendront pendant ces jours.
+      </ConfirmDialog>
       <div className="flex items-end gap-2 flex-wrap">
         <Field label="Du">
           <DateInput value={from} onChange={setFrom} style={DATE_W} />
@@ -2506,7 +2584,12 @@ function AiConfig({
                 {info}
               </span>
               <div className="flex flex-col gap-1 pt-2">
-                <textarea value={s[k]} onChange={(e) => set(k, e.target.value)} style={{ minHeight: 360 }} />
+                <textarea
+                  aria-label={label}
+                  value={s[k]}
+                  onChange={(e) => set(k, e.target.value)}
+                  style={{ minHeight: 360 }}
+                />
                 {st &&
                   s[k] !==
                     st.defaultPrompts[k.slice('ai.prompt.'.length) as keyof typeof st.defaultPrompts] && (

@@ -189,8 +189,8 @@ export function CapPanel({
     toast: scope === 'week' ? 'Cap de la semaine enregistré.' : 'Cap du mois enregistré.',
   });
   const close = () => {
-    if (lines.join('\n') !== initial.join('\n')) save.mutate(lines);
-    onClose();
+    if (lines.join('\n') === initial.join('\n')) return onClose();
+    if (!save.isPending) save.mutate(lines, { onSuccess: onClose });
   };
   return (
     <Panel

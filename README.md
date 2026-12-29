@@ -43,7 +43,7 @@ Développement avec rechargement : `pnpm dev` (API en watch + Vite sur 4501, qui
 
 Contrat lu par l'IA : [`docs/api/guide-ia.md`](docs/api/guide-ia.md) (règles, formats, recettes ; aussi servi par `GET /api/v1/guide` et l'outil MCP `get_guide`).
 
-1. Créer un jeton : Configuration › Accès, ou `pnpm token:create claude read_write`. Le secret n'est affiché qu'une fois et seul son hash est stocké.
+1. Créer un jeton : Configuration › Sécurité, ou `pnpm token:create claude read_write`. Le secret n'est affiché qu'une fois et seul son hash est stocké.
 2. API : `Authorization: Bearer mem_…`
 3. MCP : URL `http://<hôte>:4502/mcp`, même en-tête `Authorization: Bearer mem_…`. Chaque agent utilise **son** jeton, ce qui lui donne son nom dans le journal (`ai:<nom>`) et dans « À revoir ».
 
@@ -143,7 +143,8 @@ Dans Configuration › IA : choisir le fournisseur (Anthropic, OpenAI, OpenRoute
 serveur compatible OpenAI), vérifier l'URL (pré-remplie), coller la clé d'API, puis « Tester et charger les
 modèles » et choisir le modèle dans la liste. La clé est gardée dans la base (une par fournisseur), jamais
 réaffichée ni exportée. Les variables `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `OPENROUTER_API_KEY`,
-`GEMINI_API_KEY` ou `MEMENTO_AI_API_KEY` restent lues si aucune clé n'est saisie. Ollama n'en demande pas ; en
+`GEMINI_API_KEY` ou `MEMENTO_AI_API_KEY` restent lues si aucune clé n'est saisie. Une clé n'est
+envoyée qu'au serveur pour lequel elle a été donnée : si l'URL change, la saisir à nouveau. Ollama n'en demande pas ; en
 Docker, renseigner son URL (ex. `http://192.168.1.10:11434/v1`). Les prompts semaine / mois / trimestre se modifient dans la même page.
 
 ### 5. Capturer depuis l'iPhone
@@ -156,7 +157,7 @@ Raccourcis iOS (app Raccourcis) :
 
 - **Le plus simple** : action « Ouvrir les URL » avec `http://memento.example.lan/semaine?capturer=1`
   (ton adresse), nommée « Capturer » : « Dis Siri, Capturer », ou une icône dédiée sur l'écran d'accueil.
-- **À la voix, sans ouvrir l'app** : créer un jeton `iphone` (Configuration › Accès, lecture-écriture), puis
+- **À la voix, sans ouvrir l'app** : créer un jeton `iphone` (Configuration › Sécurité, lecture-écriture), puis
   1. « Dicter le texte » ;
   2. « Obtenir le contenu de l'URL » : `http://memento.example.lan/api/v1/tasks`, méthode POST, en-tête
      `Authorization: Bearer mem_…`, corps JSON `title` = Texte dicté, `durationMin` = 15 (nombre) ;

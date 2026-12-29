@@ -106,6 +106,7 @@ const webpushSender: PushSender = (sub, payload, keys) =>
   webpush.sendNotification(sub, payload, {
     vapidDetails: { subject: VAPID_SUBJECT, ...keys },
     TTL: 24 * 3600,
+    timeout: 20_000, // as for Telegram: a silent push service must not hold the worker's tick (D-234)
     urgency: 'normal',
   });
 

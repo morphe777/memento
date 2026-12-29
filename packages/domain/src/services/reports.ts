@@ -19,6 +19,7 @@ import {
   addDays,
   frShort,
   frWeekRange,
+  isoWeekOf,
   isValidIsoWeek,
   isValidQuarter,
   monthEnd,
@@ -138,7 +139,14 @@ function insertReport(ctx: Ctx, kind: Kind, periodKey: string, payload: Record<s
  * D-99: drift from the plan over the weeks starting in [from, to): planned tasks done, and work done outside the
  * plan (« hors planification »), with its share of the time done.
  */
-function driftOf(ctx: Ctx, from: string, to: string, doneMin: number) {
+function driftOf(ctx: Ctx, start: string, end: string) {
+  // D-142: whole weeks, each in the period of its Thursday (planned, unplanned and time done alike).
+  const weekFrom = (d: string) => weekMonday(isoWeekOf(addDays(d, 3)));
+  const from = weekFrom(start);
+  const to = weekFrom(end);
+  const doneMin = doneTasksBetween(ctx, from, to)
+    .filter((t) => !t.isExperience)
+    .reduce((a, t) => a + t.durationMin, 0);
   const plans = ctx.db
     .select()
     .from(weekPlan)
@@ -272,6 +280,7 @@ export function buildWeekPayload(ctx: Ctx, isoWeek: string) {
       ...projectProgress(
         {
           ...p,
+          monthFlag: monthOfWeek(isoWeek), // H-07: judged in that month, even once the roll changed its month
           objectiveTitle: null,
           objectiveCriticality: null,
           blocked: false,
@@ -360,7 +369,7 @@ export function buildWeekPayload(ctx: Ctx, isoWeek: string) {
     delays: monthProjects,
     hoursByDomain: hoursByDomain(ctx, done),
     estimation: estimationOf(done), // D-61
-    drift: driftOf(ctx, monday, nextMonday, doneMin), // D-99
+    drift: driftOf(ctx, monday, nextMonday), // D-99
     plan: plan ? { status: plan.status, itemCount: items.length } : null,
     objectives: objectives.map((o) => ({
       id: o.id,
@@ -431,7 +440,7 @@ function buildMonthPayload(ctx: Ctx, month: string) {
       )
       .all();
   const ideasCreated = auditIn('project', 'create').length;
-  const ideasPromoted = auditIn('project', 'promote').length;
+  const ideasPromoted = auditIn('project', 'promote').filter((l) => !l.undoOf).length;
   const ideasDropped = auditIn('project', 'status_abandoned').length;
   // DM-90: 3 ideas surfaced — most prioritary domain first, then oldest.
   const ideas = serializeProjects(
@@ -459,7 +468,7 @@ function buildMonthPayload(ctx: Ctx, month: string) {
       experiences: done.filter((t) => t.isExperience).length,
       experienceTarget: getSettings(ctx)['experience.target'], // R-02 (D-154)
     },
-    drift: driftOf(ctx, from, to, workMin), // D-99
+    drift: driftOf(ctx, from, to), // D-99
     weeks,
     weeksOverBudget: weeks.filter((w) => w.doneMin > w.budgetMin * 1.1).length,
     estimation: estimationOf(done), // D-61
@@ -519,7 +528,7 @@ function buildQuarterPayload(ctx: Ctx, quarter: string) {
     experiencesJournal: done.filter((t) => t.isExperience).map((t) => t.title),
     living: livingReport(ctx, from, quarterEnd(quarter)), // EX-60 / D-167: « Vivre »
     totals: { tasksDone: done.length, doneMin: workMin },
-    drift: driftOf(ctx, from, to, workMin), // D-99
+    drift: driftOf(ctx, from, to), // D-99
   };
 }
 

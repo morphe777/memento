@@ -3,8 +3,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { get, post } from '../lib/api.ts';
-import { fmtMin } from '../lib/format.ts';
-import { toastCreated, useAction, useDomainLookup, useMe } from '../lib/hooks.ts';
+import { fmtMin, parseDuration } from '../lib/format.ts';
+import { toast, toastCreated, useAction, useDomainLookup, useMe } from '../lib/hooks.ts';
 import type { Project, Task } from '../lib/types.ts';
 import { DurationOptions } from './tasks.tsx';
 import { DomainDot, Panel } from './ui.tsx';
@@ -26,9 +26,9 @@ export function UnplannedPanel({ open, onClose }: { open: boolean; onClose: () =
     enabled: open,
   });
   const tasks = useQuery({
-    queryKey: ['tasks', projectId],
-    queryFn: () => get<Task[]>(`/tasks?projectId=${projectId}`),
-    enabled: open && !!projectId,
+    queryKey: ['tasks', projectId ?? 'inbox'],
+    queryFn: () => get<Task[]>(`/tasks?projectId=${projectId ?? 'inbox'}`),
+    enabled: open && projectId !== undefined,
   });
   const close = () => {
     setQ('');
@@ -37,7 +37,12 @@ export function UnplannedPanel({ open, onClose }: { open: boolean; onClose: () =
     setActual('');
     onClose();
   };
-  const actualMin = actual ? Math.max(1, Math.round(Number(actual.replace(',', '.')) * 60)) : null;
+  const actualMin = actual.trim() ? parseDuration(actual) : null; // D-61: « 1h30 », « 45min », « 1,5 »…
+  const readable = () => {
+    if (!actual.trim() || actualMin) return true;
+    toast('Temps réel illisible : écris par exemple 1h30, 4h ou 45min.', 'error');
+    return false;
+  };
   const check = useAction((id: string) => post(`/tasks/${id}/complete`, actualMin ? { actualMin } : {}), {
     toast: 'Tâche faite, tracée hors plan.',
     onSuccess: close,
@@ -65,7 +70,8 @@ export function UnplannedPanel({ open, onClose }: { open: boolean; onClose: () =
         Number(b.monthFlag === month) - Number(a.monthFlag === month) || a.title.localeCompare(b.title),
     );
   const chosen = projects.data?.find((p) => p.id === projectId);
-  const open$ = (tasks.data ?? []).filter((t) => t.status === 'todo');
+  // D-178: an envie (experience of the Inbox) is lived from Expériences, never listed here.
+  const open$ = (tasks.data ?? []).filter((t) => t.status === 'todo' && (projectId || !t.isExperience));
   return (
     <Panel open={open} onClose={close} title="Fait hors plan" width={560}>
       <p className="m-0 text-[14px]" style={{ color: 'var(--text-muted)' }}>
@@ -123,7 +129,7 @@ export function UnplannedPanel({ open, onClose }: { open: boolean; onClose: () =
             className="flex flex-col gap-2"
             onSubmit={(e) => {
               e.preventDefault();
-              if (title.trim()) create.mutate(undefined);
+              if (title.trim() && readable()) create.mutate(undefined);
             }}
           >
             <span className="label-caps">Nouvelle tâche, déjà faite</span>
@@ -149,13 +155,13 @@ export function UnplannedPanel({ open, onClose }: { open: boolean; onClose: () =
               </button>
             </div>
           </form>
-          {projectId && (
+          {tasks.isSuccess && (
             <div className="flex flex-col gap-2">
               <span className="label-caps">Ou une tâche existante</span>
               <div className="card overflow-auto" style={{ maxHeight: '36vh' }}>
                 {open$.length === 0 && (
                   <div className="px-4 py-3 text-[14px]" style={{ color: 'var(--text-faint)' }}>
-                    Aucune tâche à faire dans ce projet.
+                    Aucune tâche à faire {projectId ? 'dans ce projet' : 'dans l’Inbox'}.
                   </div>
                 )}
                 {open$.map((t) => (
@@ -165,7 +171,7 @@ export function UnplannedPanel({ open, onClose }: { open: boolean; onClose: () =
                     className="row-line w-full flex items-center gap-2.5 text-left border-0 cursor-pointer"
                     style={{ padding: '10px 14px', background: 'var(--surface)' }}
                     disabled={check.isPending}
-                    onClick={() => check.mutate(t.id)}
+                    onClick={() => readable() && check.mutate(t.id)}
                     title="Marquer comme faite (hors plan)"
                   >
                     <span aria-hidden style={{ color: 'var(--text-ghost)' }}>
@@ -190,8 +196,7 @@ export function UnplannedPanel({ open, onClose }: { open: boolean; onClose: () =
             <input
               value={actual}
               onChange={(e) => setActual(e.target.value)}
-              inputMode="decimal"
-              placeholder="en heures, ex. 1,5"
+              placeholder="ex. 1h30, 45min"
               style={{ width: 150 }}
             />
           </label>

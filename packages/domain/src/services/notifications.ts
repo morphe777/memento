@@ -24,8 +24,10 @@ export function recordNotification(
 }
 
 /** GET /notifications: newest first, and how many are unread (the bell's badge). */
-export function listNotifications(ctx: Ctx, limit = 50) {
-  const items = ctx.db.select().from(notification).orderBy(desc(notification.createdAt)).limit(limit).all();
+export function listNotifications(ctx: Ctx, limit?: number) {
+  // D-117: all of them by default, the 90 days kept are the bound.
+  const all = ctx.db.select().from(notification).orderBy(desc(notification.createdAt));
+  const items = limit ? all.limit(limit).all() : all.all();
   const unread = ctx.db
     .select({ id: notification.id })
     .from(notification)

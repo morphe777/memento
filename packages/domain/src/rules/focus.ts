@@ -57,6 +57,19 @@ export function nextPins(pins: string[], id: string, on: boolean, n: number, kno
   return [...kept, id];
 }
 
+/** D-214: the lines written by hand, each at the rank of its focus: an emptied one stays, empty, at its place. */
+export function rankedLines(lines: string[], n: number): string[] {
+  const kept = lines.slice(0, n);
+  while (kept.length && !kept[kept.length - 1]) kept.pop();
+  return kept;
+}
+
+/** D-214: a cap as it is shown or sent: without its empty lines. */
+export const shownCap = <T extends { items: { text: string }[] }>(cap: T): T => ({
+  ...cap,
+  items: cap.items.filter((i) => i.text),
+});
+
 /** D-213: the cap is out of date when the focus is no longer the one it was written for (same ids, same order). */
 export const capOutdated = (writtenFor: string[] | null | undefined, focus: string[]) =>
   (writtenFor ?? []).join(',') !== focus.join(',');

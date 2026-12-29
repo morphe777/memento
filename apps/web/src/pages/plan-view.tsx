@@ -1903,6 +1903,7 @@ function Reserve({
           <input
             className="field"
             placeholder="Chercher…"
+            aria-label="Chercher dans la réserve"
             value={q}
             onChange={(e) => setQ(e.target.value)}
             style={{ minHeight: 32 }}

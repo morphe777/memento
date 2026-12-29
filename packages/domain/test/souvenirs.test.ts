@@ -1,6 +1,7 @@
 // memento-experiences: souvenirs, photos, places, people (CE-01 to CE-22, CE-40 to CE-44, D-157 to D-167).
 // Fictional data only (public repository): « Chez Lucette » in the town of Valbourg, Alice, Bruno, Chloé.
 import { existsSync, utimesSync } from 'node:fs';
+import { crc32 } from 'node:zlib';
 import { eq, schema } from '@memento/db';
 import exifr from 'exifr';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -72,6 +73,15 @@ describe('photos (EX-20, CE-20 to CE-22)', () => {
     expect(p.meta.lat).toBeCloseTo(46.5, 4);
   });
   it('refuses what it cannot read (HEIC from a desktop, a text file) with UNSUPPORTED_MEDIA', async () => {
+    // A tiny file that announces 144 million pixels: refused on its header, never unfolded in memory.
+    const sharp = (await import('sharp')).default;
+    const huge = await sharp({ create: { width: 8, height: 8, channels: 3, background: '#777' } })
+      .png()
+      .toBuffer();
+    huge.writeUInt32BE(12_000, 16);
+    huge.writeUInt32BE(12_000, 20);
+    huge.writeUInt32BE(crc32(huge.subarray(12, 29)), 29);
+    await expect(processPhoto(huge)).rejects.toMatchObject({ code: 'PHOTO_TOO_LARGE' });
     await expect(processPhoto(Buffer.from('ftypheic not really a picture'))).rejects.toMatchObject({
       code: 'UNSUPPORTED_MEDIA',
     });

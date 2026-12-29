@@ -3,6 +3,7 @@ import {
   createRootRoute,
   createRoute,
   createRouter,
+  Link,
   Navigate,
   Outlet,
   type RouteComponent,
@@ -12,7 +13,7 @@ import { StrictMode, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
 import './styles.css';
 import { AppShell } from './components/shell.tsx';
-import { Loading } from './components/ui.tsx';
+import { ErrorBox, Loading } from './components/ui.tsx';
 import { ApiError } from './lib/api.ts';
 import { useMe } from './lib/hooks.ts';
 import { lazyPart } from './lib/lazy.ts';
@@ -77,6 +78,13 @@ window.addEventListener('memento:unauthenticated', () => queryClient.setQueryDat
 function Root() {
   const me = useMe();
   if (me.isLoading) return <Loading />;
+  // No answer is not « logged out »: say so instead of asking for the password.
+  if (me.isError && !me.data)
+    return (
+      <div className="p-6">
+        <ErrorBox error={me.error} />
+      </div>
+    );
   if (!me.data)
     return (
       <Suspense fallback={<Loading />}>
@@ -316,7 +324,18 @@ const routeTree = rootRoute.addChildren([
   configRoute,
 ]);
 
-const router = createRouter({ routeTree, defaultPreload: 'intent' });
+const router = createRouter({
+  routeTree,
+  defaultPreload: 'intent',
+  defaultNotFoundComponent: () => (
+    <div className="flex flex-col gap-3 items-start">
+      <h1 className="h1">Page introuvable</h1>
+      <Link to="/semaine" className="btn">
+        Ma semaine
+      </Link>
+    </div>
+  ),
+});
 declare module '@tanstack/react-router' {
   interface Register {
     router: typeof router;
@@ -325,7 +344,11 @@ declare module '@tanstack/react-router' {
 
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
   // After the first screen: it stores the app's files on the device (D-212), which must not delay it.
-  window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
+  window.addEventListener('load', () =>
+    navigator.serviceWorker
+      .register('/sw.js')
+      .catch((e) => console.warn('Service worker not registered: no notification on this device.', e)),
+  );
 }
 
 createRoot(document.getElementById('root')!).render(

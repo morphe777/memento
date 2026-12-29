@@ -21,8 +21,10 @@ fi
 
 cd "$(dirname "$0")/.."
 
-if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
-    echo "❌ Modifications non commitées : commiter d'abord"
+# Untracked files too: the Dockerfile copies the source folders, not the commit.
+if [ -n "$(git status --porcelain)" ]; then
+    echo "❌ Modifications non commitées ou fichiers non suivis : commiter ou retirer d'abord"
+    git status --short
     exit 1
 fi
 if [ "$(git describe --exact-match --tags HEAD 2>/dev/null)" != "v$VERSION" ]; then

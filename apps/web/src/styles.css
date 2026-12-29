@@ -21,7 +21,7 @@
   --text-2: #3d3d39;
   --text-muted: #5f5f5a;
   --text-faint: #6b6b66;
-  --text-ghost: #8a8a84;
+  --text-ghost: #6f6f69; /* 4.5:1 on every light background */
   --late-bar: #e0a27a;
   --late-text: #9a4a17;
   --ahead-bar: #8fb3e8;
@@ -199,6 +199,15 @@ select {
 @media (max-width: 640px) {
   .panel-hint {
     display: none;
+  }
+}
+/* D-203: always visible, so above the bottom tabs on a phone. */
+.save-bar {
+  bottom: 0;
+}
+@media (max-width: 640px) {
+  .save-bar {
+    bottom: var(--tabs-h);
   }
 }
 /* Own chevron, kept clear of the right edge. */
@@ -956,6 +965,22 @@ input[type="checkbox"] {
   display: grid;
   place-items: center;
 }
+/* Fingers: a wider touch area, same drawing. */
+@media (pointer: coarse) {
+  .back-link {
+    position: relative;
+  }
+  .back-link::after,
+  .photo-x::after,
+  .task-check::after {
+    content: "";
+    position: absolute;
+    inset: -11px;
+  }
+  .task-check::after {
+    inset: -9px -6px;
+  }
+}
 .souvenir-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
@@ -1140,6 +1165,18 @@ button.ctx-item:disabled {
   text-align: center;
   padding-right: 0;
   width: 84px;
+}
+@media (max-width: 640px) {
+  .cfg-table {
+    min-width: 0;
+  }
+  .cfg-table th,
+  .cfg-table td {
+    padding-right: 8px;
+  }
+  .cfg-table .cfg-th-center {
+    width: 58px;
+  }
 }
 .info-pop code {
   font-family: var(--font-mono);

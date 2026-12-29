@@ -25,7 +25,7 @@ import {
 } from '../components/ui.tsx';
 import { get, patch, post, put } from '../lib/api.ts';
 import { fmtMin, shiftIsoWeek, weekNumber } from '../lib/format.ts';
-import { useAction, useDomainLookup, useMe, useSettings } from '../lib/hooks.ts';
+import { toast, useAction, useDomainLookup, useMe, useSettings } from '../lib/hooks.ts';
 import type { PageTask, PlanningPage } from '../lib/types.ts';
 import { MonthPlanPage } from './plan-month.tsx';
 import { PlanViewPage } from './plan-view.tsx';
@@ -646,9 +646,10 @@ function BudgetPanel({ open, onClose, page }: { open: boolean; onClose: () => vo
   const startReason = page.plan?.budgetReason ?? '';
   /** D-40: closing saves when something changed; Escape discards. */
   const close = () => {
-    if (hours !== startHours || reason !== startReason)
+    if (hours === startHours && reason === startReason) return onClose();
+    if (!hours.trim()) return toast('Indique un nombre d’heures.', 'error');
+    if (!save.isPending)
       save.mutate({ budgetMin: Math.round(Number(hours) * 60), budgetReason: reason || null });
-    else onClose();
   };
   return (
     <Panel

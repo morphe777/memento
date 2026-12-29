@@ -30,6 +30,7 @@ import {
   monthOf,
   monthOfWeek,
   parisDate,
+  shiftMonth,
   shiftWeek,
   weekMonday,
   weekSunday,
@@ -125,7 +126,11 @@ export function buildEngineInput(ctx: Ctx, isoWeek: string, budgetMin?: number):
       objectiveCriticality: o && o.status === 'active' ? o.criticality : null,
       domainIds: p.domainIds,
       sequenceMode: p.sequenceMode,
-      monthFlag: p.monthFlag,
+      // D-192: extended, it is also a project of the month in the weeks of the next one.
+      monthFlag:
+        p.monthFlag && p.extendNextMonth && monthOf(monday) === shiftMonth(p.monthFlag, 1)
+          ? monthOf(monday)
+          : p.monthFlag,
       startDate: p.startDate,
       dueDate: p.dueDate,
       replannedAt: p.replannedAt,

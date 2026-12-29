@@ -1,6 +1,9 @@
 // D-171: the envies (the reserve of experience tasks) filled from a shared page or place (CE-30 to CE-32), and the
 // page reader (EXA-08, SSRF guard). Fictional data only: the « Théâtre des Tilleuls » of Valbourg, « Chez Lucette ».
-import { afterEach, describe, expect, it } from 'vitest';
+import { createServer } from 'node:http';
+import { type AddressInfo, BlockList } from 'node:net';
+import { gzipSync } from 'node:zlib';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   addExperienceIdea,
   createTask,
@@ -16,6 +19,7 @@ import {
   proposeWeek,
   readUrl,
   savePlace,
+  setUrlLookup,
   setWeekItems,
 } from '../src/index.ts';
 import { lookups, makeCtx } from './helpers.ts';
@@ -67,6 +71,12 @@ describe('page reader (EXA-08)', () => {
       imageUrl: 'https://blog.example.org/i.png',
     });
   });
+  it('a page full of unclosed tags is read in a moment (it does not block the server)', () => {
+    const start = performance.now();
+    for (const tag of ['<meta ', '<script ', '<script type="application/ld+json">', '<title>'])
+      parseHtml('https://a.example.org/', 'https://a.example.org/', tag.repeat(60_000));
+    expect(performance.now() - start).toBeLessThan(1500);
+  });
   it('Google Maps and Apple Plans links give a name and coordinates', () => {
     expect(
       parseMapsUrl(
@@ -90,9 +100,18 @@ describe('page reader (EXA-08)', () => {
       '::1',
       'fd00::1',
       '::ffff:192.168.0.1',
+      '::ffff:c0a8:1', // the same, as a URL writes it
+      '0:0:0:0:0:0:0:1',
+      '::7f00:1',
+      'fe90::1',
+      'fec0::1',
+      '64:ff9b::7f00:1',
+      '2002:7f00:1::',
+      '192.0.0.1',
     ])
-      expect(isPrivateAddress(ip)).toBe(true);
-    expect(isPrivateAddress('93.184.216.34')).toBe(false);
+      expect([ip, isPrivateAddress(ip)]).toEqual([ip, true]);
+    for (const ip of ['93.184.216.34', '2606:4700::6810:84e5'])
+      expect([ip, isPrivateAddress(ip)]).toEqual([ip, false]);
     const calls = stubNetwork(() => html(EVENT_PAGE));
     for (const url of [
       'http://intranet.example.org/',
@@ -114,6 +133,67 @@ describe('page reader (EXA-08)', () => {
       error: 'URL_UNREADABLE',
     });
     expect(calls).toEqual(['https://short.example.org/x']);
+  });
+});
+
+describe('SSRF: the connection goes to the address that was checked (D-164)', () => {
+  it('the name is not looked up again: a server of this machine is never reached', async () => {
+    let hits = 0;
+    const server = createServer((_req, res) => {
+      hits++;
+      res.writeHead(200, { 'content-type': 'text/html' }).end('<title>Local</title>');
+    });
+    await new Promise<void>((r) => server.listen(0, '127.0.0.1', () => r()));
+    const { port } = server.address() as AddressInfo;
+    // The check gets a documentation address (never routed); the system resolves this name to this machine.
+    setUrlLookup(async () => [{ address: '2001:db8::1' }]);
+    try {
+      expect(await readUrl(`http://localhost.localdomain:${port}/`)).toMatchObject({
+        readable: false,
+        error: 'URL_UNREADABLE',
+      });
+      expect(hits).toBe(0);
+    } finally {
+      setUrlLookup(null);
+      server.close();
+    }
+  }, 15_000);
+});
+
+describe('SSRF: the real request (no fake network)', () => {
+  it('reads the page at the checked address, follows a redirect, stops at 3 MB', async () => {
+    const hosts: string[] = [];
+    const server = createServer((req, res) => {
+      hosts.push(String(req.headers.host));
+      if (req.url === '/short') return void res.writeHead(302, { location: '/page' }).end();
+      if (req.url === '/gzip' || req.url === '/bomb') {
+        res.writeHead(200, { 'content-type': 'text/html', 'content-encoding': 'gzip' });
+        const page = req.url === '/gzip' ? '<title>Bal du lac</title>' : Buffer.alloc(8 * 1024 * 1024, ' ');
+        return void res.end(gzipSync(page));
+      }
+      res.writeHead(200, { 'content-type': 'text/html' });
+      res.end(req.url === '/big' ? Buffer.alloc(3 * 1024 * 1024 + 1, 'x') : '<title>Bal du parc</title>');
+    });
+    await new Promise<void>((r) => server.listen(0, '127.0.0.1', () => r()));
+    const base = `http://page.example.org:${(server.address() as AddressInfo).port}`;
+    // Only here: this machine plays the public server.
+    const check = vi.spyOn(BlockList.prototype, 'check').mockReturnValue(false);
+    setUrlLookup(async () => [{ address: '127.0.0.1' }]);
+    try {
+      expect(await readUrl(`${base}/short`)).toMatchObject({
+        title: 'Bal du parc',
+        finalUrl: `${base}/page`,
+        error: null,
+      });
+      expect(await readUrl(`${base}/big`)).toMatchObject({ readable: false, error: 'URL_UNREADABLE' });
+      expect(await readUrl(`${base}/gzip`)).toMatchObject({ title: 'Bal du lac', error: null });
+      expect(await readUrl(`${base}/bomb`)).toMatchObject({ readable: false, error: 'URL_UNREADABLE' });
+      expect(new Set(hosts)).toEqual(new Set([base.slice('http://'.length)]));
+    } finally {
+      check.mockRestore();
+      setUrlLookup(null);
+      server.close();
+    }
   });
 });
 
@@ -147,6 +227,19 @@ describe('envies from a share (D-171)', () => {
       title: 'social.example.com (à confirmer)',
       description: 'https://www.social.example.com/p/abc',
     });
+  });
+  it('CE-31: a malformed page, redirect or address never loses the envie', async () => {
+    const ctx = souvenirCtx();
+    const page = (body: string) => stubNetwork(() => html(body));
+    page('<title>Fête &#x110000; du parc</title>');
+    expect((await ideaFromUrl(ctx, 'https://a.example.org/')).task.title).toBe('Fête &#x110000; du parc');
+    page('<script type="application/ld+json">{"@type":"Event","name":"Bal","location":[]}</script>');
+    expect((await ideaFromUrl(ctx, 'https://a.example.org/')).task.title).toBe('Bal');
+    stubNetwork(() => new Response(null, { status: 302, headers: { location: 'http://[bad' } }));
+    expect((await ideaFromUrl(ctx, 'https://a.example.org/')).warnings).toEqual(['URL_UNREADABLE']);
+    page('<title>Carte</title>');
+    const maps = await ideaFromUrl(ctx, 'https://www.google.com/maps/place/%E0%A4%A');
+    expect(maps.task.title).toBe('Carte');
   });
   it('CE-32: a place shared from Plans: its name and a map link; without a name, the named place there', async () => {
     const ctx = souvenirCtx();

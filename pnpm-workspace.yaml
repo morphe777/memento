@@ -9,3 +9,12 @@ allowBuilds:
 overrides:
   # H-17: high advisory GHSA-27r3-jxmh-p828 (via @modelcontextprotocol/sdk > express); 2.4.0 is in express 5 range.
   body-parser: 2.4.0
+  # Security advisories of indirect packages, kept in the same major version.
+  # Via @modelcontextprotocol/sdk.
+  hono: 4.13.28
+  "@hono/node-server": 2.1.6
+  # Via fastify and @fastify/static.
+  semver@7: 7.8.6
+  glob@14: 14.0.6
+  # Via drizzle-kit (development only).
+  "@esbuild-kit/core-utils>esbuild": 0.25.12
