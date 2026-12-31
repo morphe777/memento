@@ -1126,3 +1126,25 @@ export function DateInput({
     </span>
   );
 }
+
+/** › of a fold, turned down once open. */
+export function Chevron({ open, size = 14 }: { open: boolean; size?: number }) {
+  return (
+    <svg
+      aria-hidden="true"
+      width={size}
+      height={size}
+      viewBox="0 0 14 14"
+      style={{ transform: `rotate(${open ? 90 : 0}deg)`, transition: 'transform 0.15s', flex: 'none' }}
+    >
+      <path
+        d="M5 3l4 4-4 4"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}

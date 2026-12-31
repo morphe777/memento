@@ -318,6 +318,13 @@ function Swatch({ focus }: { focus: Focus }) {
 const OBJECTIVES_HELP = (
   <>
     <span className="tip-p">
+      <b>Les points ●●●</b> : la criticité, que tu choisis dans la fiche de l'objectif.
+      <span className="tip-li">●●● critique ;</span>
+      <span className="tip-li">●●○ moyenne ;</span>
+      <span className="tip-li">●○○ faible.</span>
+      Plus il y en a, plus ses tâches montent dans la proposition du lundi.
+    </span>
+    <span className="tip-p">
       <b>Le pourcentage</b> : la part du travail estimé du chemin déjà faite.
     </span>
     <span className="tip-f">% = durées des tâches faites ÷ toutes les durées</span>

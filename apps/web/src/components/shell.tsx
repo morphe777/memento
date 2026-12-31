@@ -359,6 +359,71 @@ function useRemembered(key: string, initial: boolean): [boolean, (v: boolean) =>
   return [v, set];
 }
 
+/** D-263: width of the sidebar on a computer, chosen by its right edge and remembered on this device. */
+const SIDE = { min: 216, base: 232, max: 420, key: 'memento.sidebar.width' };
+const sideWidth = (v: number) => Math.round(Math.min(SIDE.max, Math.max(SIDE.min, v)));
+
+function useSideWidth(): [number, (v: number, keep: boolean) => void] {
+  const [width, setWidth] = useState(() => {
+    try {
+      return sideWidth(Number(localStorage.getItem(SIDE.key)) || SIDE.base);
+    } catch {
+      return SIDE.base;
+    }
+  });
+  const set = (v: number, keep: boolean) => {
+    const w = sideWidth(v);
+    setWidth(w);
+    if (!keep) return;
+    try {
+      localStorage.setItem(SIDE.key, String(w));
+    } catch {
+      // private mode: not remembered
+    }
+  };
+  return [width, set];
+}
+
+/** The right edge of the sidebar: drag it, ← → at the keyboard, double click for the usual width. */
+function SideEdge({ width, onWidth }: { width: number; onWidth: (v: number, keep: boolean) => void }) {
+  const [dragging, setDragging] = useState(false);
+  const stop = (x: number) => {
+    if (!dragging) return;
+    setDragging(false);
+    onWidth(x, true);
+  };
+  return (
+    <div
+      role="separator"
+      aria-orientation="vertical"
+      aria-label="Largeur du menu"
+      aria-valuenow={width}
+      aria-valuemin={SIDE.min}
+      aria-valuemax={SIDE.max}
+      tabIndex={0}
+      title="Glisser pour changer la largeur, double-clic pour la remettre"
+      className="side-edge"
+      data-dragging={dragging || undefined}
+      onPointerDown={(e) => {
+        if (e.button !== 0) return;
+        e.preventDefault(); // no text selection while dragging
+        e.currentTarget.setPointerCapture(e.pointerId);
+        setDragging(true);
+      }}
+      onPointerMove={(e) => dragging && onWidth(e.clientX, false)}
+      onPointerUp={(e) => stop(e.clientX)}
+      onPointerCancel={() => stop(width)}
+      onDoubleClick={() => onWidth(SIDE.base, true)}
+      onKeyDown={(e) => {
+        const step = { ArrowLeft: -16, ArrowRight: 16 }[e.key];
+        if (!step) return;
+        e.preventDefault();
+        onWidth(width + step, true);
+      }}
+    />
+  );
+}
+
 function useLogout() {
   return useAction(() => post('/auth/logout'), {
     onSuccess: () => window.dispatchEvent(new Event('memento:unauthenticated')),
@@ -512,6 +577,7 @@ function Sidebar({
   const vue = useRouterState({ select: (s) => vueOf(s.location.search) });
   const me = useMe();
   const touch = useIsTouch();
+  const [width, setWidth] = useSideWidth();
   // D-102 / D-105: the month projects under « Projets » fold from the chevron on its line (remembered).
   const [projectsOpen, setProjectsOpen] = useRemembered('memento.sidebar.projects', true);
   // D-120: the pages used less often wait under « Autres pages » (opened by itself when one of them is shown).
@@ -554,8 +620,9 @@ function Sidebar({
     <nav
       aria-label="Navigation principale"
       className="nav-pane flex-none flex flex-col box-border"
-      style={{ width: 232, height: '100%' }}
+      style={{ width: touch ? SIDE.base : width, height: '100%' }}
     >
+      {!touch && <SideEdge width={width} onWidth={setWidth} />}
       {/* D-120: only the pages scroll; the account line stays pinned at the bottom. */}
       <div
         className="flex-1 min-h-0 flex flex-col gap-4 overflow-y-auto"

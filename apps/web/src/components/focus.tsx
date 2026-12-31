@@ -6,7 +6,7 @@ import { fmtMin } from '../lib/format.ts';
 import { toast, useAction, useDomainLookup, useMe } from '../lib/hooks.ts';
 import type { MonthFocusBoard, WeekFocusBoard } from '../lib/types.ts';
 import { MotiveText } from './cap.tsx';
-import { Field, InfoTip, Panel, SAVE_HINT } from './ui.tsx';
+import { Chevron, Field, InfoTip, Panel, SAVE_HINT } from './ui.tsx';
 
 type Cap = { at: string; outdated: boolean } | null;
 
@@ -388,17 +388,29 @@ function RestRow({
   );
 }
 
-/** D-213: the focus cards of Ma semaine — no task inside, to keep the list high on the screen. */
-export function WeekFocusCards({ board, past }: { board: WeekFocusBoard; past: boolean }) {
+/**
+ * D-213: the focus cards of Ma semaine — no task inside, to keep the list high on the screen.
+ * D-262: `foldable` (iPhone) shows one line with the projects; the cards open from it, folded at each visit.
+ */
+export function WeekFocusCards({
+  board,
+  past,
+  foldable,
+}: {
+  board: WeekFocusBoard;
+  past: boolean;
+  foldable?: boolean;
+}) {
   const dl = useDomainLookup();
   const me = useMe();
   const writer = useCapWriter('week', board.isoWeek);
   const focus = board.entries.filter((e) => e.focus);
   useAutoCap(writer, board, focus.map((e) => e.projectId).join(','), past);
   const [editing, setEditing] = useState(false);
+  const [open, setOpen] = useState(!foldable);
   if (!focus.length) return null;
   const canWrite = me.data?.canWrite !== false;
-  return (
+  const cards = (
     <div
       className="grid gap-3"
       style={{ gridTemplateColumns: `repeat(auto-fit, minmax(min(240px, 100%), 1fr))` }}
@@ -448,6 +460,27 @@ export function WeekFocusCards({ board, past }: { board: WeekFocusBoard; past: b
           onClose={() => setEditing(false)}
         />
       )}
+    </div>
+  );
+  if (!foldable) return cards;
+  return (
+    <div className="flex flex-col gap-2">
+      <button
+        type="button"
+        className="card flex items-center gap-2 text-left cursor-pointer w-full"
+        style={{ minHeight: 44, padding: '0 12px', color: 'var(--text-muted)' }}
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      >
+        <Chevron open={open} />
+        <span className="label-caps text-[11px] flex-none" style={{ color: 'var(--primary)' }}>
+          Focus
+        </span>
+        <span className="flex-1 min-w-0 truncate text-[13px]">
+          {!open && focus.map((e) => e.title).join(' · ')}
+        </span>
+      </button>
+      {open && cards}
     </div>
   );
 }

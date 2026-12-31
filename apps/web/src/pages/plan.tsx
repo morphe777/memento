@@ -10,6 +10,7 @@ import { FoldButton, PlanAlerts, PlanTime, useFold } from '../components/plan-pa
 import { Breadcrumb } from '../components/shell.tsx';
 import { AgeActions, AgeLabel, ageAccent, openTask } from '../components/tasks.tsx';
 import {
+  Chevron,
   DomainBars,
   Duration,
   ErrorBox,
@@ -29,7 +30,6 @@ import { toast, useAction, useDomainLookup, useMe, useSettings } from '../lib/ho
 import type { PageTask, PlanningPage } from '../lib/types.ts';
 import { MonthPlanPage } from './plan-month.tsx';
 import { PlanViewPage } from './plan-view.tsx';
-import { Chevron } from './week.tsx';
 
 /** Default week to plan: the current one Monday–Thursday, the next one from Friday (display choice only). */
 export function defaultPlanningWeek(currentWeek: string, today: string) {

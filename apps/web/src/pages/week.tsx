@@ -11,6 +11,7 @@ import { CaptureSouvenirButton, OnThisDayCard } from '../components/souvenir-hom
 import { ActualTime, openTask } from '../components/tasks.tsx';
 import {
   BonusBadge,
+  Chevron,
   DELAY_HELP,
   DelayBar,
   DelayLegend,
@@ -665,27 +666,6 @@ function UrgencyTag({ t, small }: { t: Row; small?: boolean }) {
   );
 }
 
-export function Chevron({ open, size = 14 }: { open: boolean; size?: number }) {
-  return (
-    <svg
-      aria-hidden="true"
-      width={size}
-      height={size}
-      viewBox="0 0 14 14"
-      style={{ transform: `rotate(${open ? 90 : 0}deg)`, transition: 'transform 0.15s', flex: 'none' }}
-    >
-      <path
-        d="M5 3l4 4-4 4"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.6"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
-
 function ReplanPanel({
   open,
   onClose,
@@ -756,25 +736,7 @@ function WeekPhone({ ex }: { ex: Execution }) {
         </h1>
       </div>
       <div style={{ padding: '0 8px' }}>
-        <WeekFocusCards board={ex.focusBoard} past={!!me.data && ex.isoWeek < me.data.currentWeek} />
-      </div>
-      <div
-        className="grid gap-2"
-        style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', padding: '0 8px' }}
-      >
-        {[
-          ['Fait', compact(ex.doneMin)],
-          ['Expé.', `${ex.experiences.done} / ${ex.experiences.target}`],
-        ].map(([l, v]) => (
-          <div key={l} className="card flex flex-col gap-0.5" style={{ borderRadius: 10, padding: 10 }}>
-            <span className="label-caps" style={{ fontSize: 11, letterSpacing: '0.04em' }}>
-              {l}
-            </span>
-            <span className="mono whitespace-nowrap" style={{ fontSize: 16 }}>
-              {v}
-            </span>
-          </div>
-        ))}
+        <WeekFocusCards board={ex.focusBoard} past={!!me.data && ex.isoWeek < me.data.currentWeek} foldable />
       </div>
       <div className="card overflow-hidden flex flex-col">
         <div
@@ -934,6 +896,25 @@ function WeekPhone({ ex }: { ex: Execution }) {
               </button>
             </div>
           ))}
+      </div>
+      {/* D-262: under the tasks on iPhone, the list starts higher on the screen. */}
+      <div
+        className="grid gap-2"
+        style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', padding: '0 8px' }}
+      >
+        {[
+          ['Fait', compact(ex.doneMin)],
+          ['Expé.', `${ex.experiences.done} / ${ex.experiences.target}`],
+        ].map(([l, v]) => (
+          <div key={l} className="card flex flex-col gap-0.5" style={{ borderRadius: 10, padding: 10 }}>
+            <span className="label-caps" style={{ fontSize: 11, letterSpacing: '0.04em' }}>
+              {l}
+            </span>
+            <span className="mono whitespace-nowrap" style={{ fontSize: 16 }}>
+              {v}
+            </span>
+          </div>
+        ))}
       </div>
       <CaptureSheet
         open={adding}

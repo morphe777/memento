@@ -8,6 +8,7 @@ import { CaptureSheet } from '../components/capture.tsx';
 import { Breadcrumb, usePageFab } from '../components/shell.tsx';
 import { CARD_TOUCH, LockIcon, TaskDrawer, useCardSensors } from '../components/tasks.tsx';
 import {
+  Chevron,
   DomainFilter,
   Duration,
   Empty,
@@ -25,7 +26,6 @@ import { get, post, put } from '../lib/api.ts';
 import { fmtDateShort } from '../lib/format.ts';
 import { toast, useAction, useDomainLookup } from '../lib/hooks.ts';
 import type { BoardTask } from '../lib/types.ts';
-import { Chevron } from './week.tsx';
 
 export type TaskView = 'table' | 'kanban';
 type Bucket = BoardTask['bucket'];

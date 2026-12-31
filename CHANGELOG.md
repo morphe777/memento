@@ -2,6 +2,14 @@
 
 Format : une entrée par version publiée (tag `vX.Y.Z`, image `morphe777/memento:X.Y.Z`).
 
+## 2.3.1 — 2026-12
+
+- **Ma semaine sur téléphone** : le focus tient sur une ligne, un appui l'ouvre. « Fait » et « Expé. » passent sous les
+  tâches, qui remontent d'autant.
+- **Menu de gauche sur ordinateur** : son bord droit se glisse pour l'élargir ou le réduire, un double-clic remet la
+  largeur d'origine. Le choix est gardé sur l'appareil.
+- **Planifier › Mois** : l'aide des objectifs du trimestre explique les points ●●● (criticité).
+
 ## 2.3.0 — 2026-12
 
 - **Ma semaine sur téléphone** : le titre de la tâche a toute la première ligne, à hauteur de la case. Focus, retard,

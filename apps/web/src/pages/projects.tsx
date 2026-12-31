@@ -24,6 +24,7 @@ import {
   useCardSensors,
 } from '../components/tasks.tsx';
 import {
+  Chevron,
   ConfirmDialog,
   DateInput,
   DomainFilter,
@@ -63,7 +64,6 @@ import type {
   Task,
 } from '../lib/types.ts';
 import { TaskBoard, TaskTable, type TaskView, useBoardTasks } from './tasks.tsx';
-import { Chevron } from './week.tsx';
 
 type View = 'tree' | 'list' | 'kanban';
 
