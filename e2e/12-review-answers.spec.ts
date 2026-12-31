@@ -46,8 +46,13 @@ test.describe('iPhone', () => {
     const { id } = await api<{ id: string }>(page.request, 'POST', '/tasks', { title, durationMin: 30 });
     await page.goto('/taches');
     const card = page.locator('[data-ctx-task]', { hasText: title });
-    const more = page.getByRole('button', { name: /^\+ \d+ autres$/ });
-    for (const b of await more.all()) await b.click();
+    // The column folds its last cards when the shared database holds many tasks.
+    const todo = page.locator('section', {
+      has: page.getByRole('heading', { name: 'À faire', exact: true }),
+    });
+    const more = todo.getByRole('button', { name: /^\+ \d+ autres$/ });
+    await expect(card.or(more).first()).toBeVisible();
+    if (!(await card.isVisible())) await more.click();
     await card.scrollIntoViewIfNeeded();
     const cdp = await page.context().newCDPSession(page);
     const touch = (type: string, x: number, y: number) =>

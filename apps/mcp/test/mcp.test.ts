@@ -269,6 +269,7 @@ describe('MCP L6', () => {
 
 describe('get_context follows the clock of Paris', () => {
   it('on the 1st at 00:30 in Paris, the month projects are those of the new month', async () => {
+    const before = new Date();
     vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-31T23:30:00Z'), shouldAdvanceTime: true });
     const spy = vi.spyOn(globalThis, 'fetch');
     try {
@@ -277,7 +278,9 @@ describe('get_context follows the clock of Paris', () => {
       expect(urls.find((u) => u.includes('/projects?'))).toContain('month=2027-01');
     } finally {
       spy.mockRestore();
-      vi.useRealTimers();
+      // H-15: back to the clock of the suite. The real one may be over 30 days later: the session would be expired.
+      if (process.env.MEMENTO_TEST_NOW) vi.setSystemTime(before);
+      else vi.useRealTimers();
     }
   });
 });
