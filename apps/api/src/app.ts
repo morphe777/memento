@@ -704,6 +704,10 @@ export async function buildApp(opts: AppOptions) {
         { schema: { ...tag('Tâches'), params: D.idParam, body: D.taskTodayBody } },
         async (req) => D.setTaskToday(ctx(req), req.params.id, req.body.today),
       );
+      // D-251: « Semaine prochaine », in one step.
+      r.post('/tasks/:id/next-week', { schema: { ...tag('Tâches'), params: D.idParam } }, async (req) =>
+        D.postponeTaskToNextWeek(ctx(req), req.params.id),
+      );
       r.get('/tasks/:id', { schema: { ...tag('Tâches'), params: D.idParam } }, async (req) => {
         const c = ctx(req);
         return { ...D.getTask(c, req.params.id), resources: D.listResources(c, 'task', [req.params.id]) };

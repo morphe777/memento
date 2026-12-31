@@ -7,6 +7,7 @@ import {
   runDailyRecapJob,
   runDueJobs,
   runWeekFocusJob,
+  workerHeartbeat,
 } from '@memento/domain';
 
 type Log = (line: Record<string, unknown>) => void;
@@ -31,6 +32,7 @@ export function oneAtATime<T>(run: () => Promise<T>): () => Promise<T | null> {
 
 export async function tick(ctx: Ctx, backupDir: string, env: NodeJS.ProcessEnv = process.env, log = stdout) {
   try {
+    workerHeartbeat(ctx); // D-252
     const r: Record<string, string> = runDueJobs(ctx);
     Object.assign(r, await notifyFrozenReports(ctx, env, r));
     r.week_focus = await runWeekFocusJob(ctx, env); // D-175

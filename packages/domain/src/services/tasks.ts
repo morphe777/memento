@@ -6,7 +6,7 @@ import { availableTaskIds } from '../rules/availability.ts';
 import { assertNoCycle } from '../rules/graph.ts';
 import { ageable, ageSince, inboxAge } from '../rules/inbox-age.ts';
 import { allTasksDone } from '../rules/projects.ts';
-import { checkRecurrenceRule, nextOccurrence } from '../rules/recurrence.ts';
+import { anchoredRule, checkRecurrenceRule, nextOccurrence } from '../rules/recurrence.ts';
 import { checkTaskDuration } from '../rules/tasks.ts';
 import type { TaskCreate, TaskPatch } from '../schemas.ts';
 import { getSettings } from '../settings.ts';
@@ -257,7 +257,8 @@ export function completeTask(
     let next = null;
     if (!before.projectId && before.recurrenceRule) {
       const ref = before.dueDate ?? parisDate(new Date(getTaskRow(ctx, id).doneAt!));
-      const nextDue = nextOccurrence(before.recurrenceRule, ref);
+      const recurrenceRule = anchoredRule(before.recurrenceRule, ref); // D-241
+      const nextDue = nextOccurrence(recurrenceRule, ref);
       // M-02 (RB-11): checked, unchecked, checked again: the next occurrence already exists, it is reused.
       const existing = nextDue
         ? ctx.db
@@ -268,7 +269,7 @@ export function completeTask(
                 isNull(task.projectId),
                 eq(task.status, 'todo'),
                 eq(task.title, before.title),
-                eq(task.recurrenceRule, before.recurrenceRule),
+                eq(task.recurrenceRule, recurrenceRule),
                 eq(task.dueDate, nextDue),
               ),
             )
@@ -283,7 +284,7 @@ export function completeTask(
           isExperience: before.isExperience,
           isFree: before.isFree,
           dueDate: nextDue,
-          recurrenceRule: before.recurrenceRule,
+          recurrenceRule,
           domainId: before.domainId,
           projectId: null,
         });

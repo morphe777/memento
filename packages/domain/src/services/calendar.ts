@@ -5,7 +5,7 @@
 import { and, eq, gte, inArray, isNull, lt, lte, ne, or, schema, sql } from '@memento/db';
 import { type Ctx, ctxNow } from '../context.ts';
 import { DomainError } from '../errors.ts';
-import { isValidRecurrenceRule, nextOccurrence } from '../rules/recurrence.ts';
+import { anchoredRule, isValidRecurrenceRule, nextOccurrence } from '../rules/recurrence.ts';
 import { addDays, daysBetween, isoWeekOf, parisDate, weekMonday, weekSunday } from '../time.ts';
 
 const { task, project, weekPlan, weekPlanItem } = schema;
@@ -102,9 +102,10 @@ export function getCalendar(ctx: Ctx, from: string, to: string) {
     // RB-11: the next occurrences, created only when this one is done.
     // C-05: an invalid stored rule shows the task, without occurrences, instead of breaking the page.
     if (r.recurrenceRule && isValidRecurrenceRule(r.recurrenceRule)) {
+      const rule = anchoredRule(r.recurrenceRule, due); // D-241
       let d: string | null = due;
       for (let i = 0; i < MAX_OCCURRENCES && d && d <= to; i++) {
-        d = nextOccurrence(r.recurrenceRule, d);
+        d = nextOccurrence(rule, d);
         if (d && inRange(d)) entries.push({ ...base(r), date: d, kind: 'occurrence', late: false });
       }
     }

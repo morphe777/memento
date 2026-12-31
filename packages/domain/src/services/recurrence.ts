@@ -6,7 +6,7 @@ import { eq, inArray, schema } from '@memento/db';
 import { audit, type Ctx, ctxNow, ctxNowIso } from '../context.ts';
 import { DomainError } from '../errors.ts';
 import { objectiveProgressPct } from '../rules/projects.ts';
-import { OBJECTIVE_RECURRENCE_MONTHS } from '../rules/recurrence.ts';
+import { renewedDeadline } from '../rules/recurrence.ts';
 import { addMonths, monthOf, parisDate, quarterOf, shiftMonth } from '../time.ts';
 import { duplicateProject } from './duplicate.ts';
 import { getProject, getProjectRow, setProjectMonth, syncVaultLink, updateProject } from './projects.ts';
@@ -107,7 +107,7 @@ export function renewObjective(ctx: Ctx, id: string) {
   if (!o.recurrence) return null;
   if (ctx.db.select({ id: objective.id }).from(objective).where(eq(objective.previousId, id)).get())
     return null;
-  const deadline = addMonths(o.deadline, OBJECTIVE_RECURRENCE_MONTHS[o.recurrence]);
+  const deadline = renewedDeadline(o.deadline, o.recurrence);
   const next = createObjective(ctx, {
     title: o.title,
     description: o.description,

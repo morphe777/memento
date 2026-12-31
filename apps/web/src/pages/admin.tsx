@@ -350,7 +350,7 @@ const WEIGHT_INFO: Record<string, ReactNode> = {
   urgency: (
     <>
       <span className="tip-p">
-        <b>U</b> : la deadline de la tâche, sinon la fin du projet, comptée depuis lundi :
+        <b>U</b> : l’échéance de la tâche, sinon celle du projet, comptée depuis lundi :
       </span>
       <span className="tip-f">U = 1 si ≤ 7 j · 0 si ≥ 30 j · (30 − j) ÷ 23 entre</span>
     </>
@@ -428,7 +428,6 @@ const TAB_KEYS: Partial<Record<ConfigTab, (keyof Settings)[]>> = {
     'ai.prompt.week_focus',
     'ai.prompt.month_focus',
     'ai.prompt.month',
-    'ai.prompt.quarter',
     'ai.prompt.describe',
     'ai.prompt.breakdown',
     'ai.prompt.path',
@@ -618,7 +617,7 @@ function SettingsForm({ tab, settings }: { tab: ConfigTab; settings: Settings })
                   <b>Récurrentes</b> : celles qui tombent plus tard sont rangées à part.
                 </span>
                 <span className="tip-p">
-                  <b>Tâches qui attendent</b> (sans deadline ni récurrence) : d'abord signalées en orange,
+                  <b>Tâches qui attendent</b> (sans échéance ni récurrence) : d'abord signalées en orange,
                   puis questionnées en rouge.
                 </span>
               </>
@@ -630,7 +629,7 @@ function SettingsForm({ tab, settings }: { tab: ConfigTab; settings: Settings })
                 info={
                   <>
                     <span className="tip-p">
-                      Une tâche récurrente dont la deadline est <b>plus loin</b> quitte la liste principale
+                      Une tâche récurrente dont l’échéance est <b>plus loin</b> quitte la liste principale
                       pour l'encadré « Récurrentes plus tard ».
                     </span>
                   </>
@@ -1715,7 +1714,6 @@ const AI_PROMPTS = [
     'Une ligne par focus du mois (objectifs), écrite quand le focus change ou par ↻ dans Planifier › Mois.',
   ],
   ['ai.prompt.month', 'Prompt Mois', 'Comment choisir les projets du mois.'],
-  ['ai.prompt.quarter', 'Prompt Trimestre', 'Comment choisir les objectifs du trimestre.'],
   [
     'ai.prompt.describe',
     'Prompt Description',

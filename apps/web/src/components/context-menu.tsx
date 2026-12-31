@@ -63,7 +63,10 @@ export function ContextMenuHost() {
           }}
         />
       )}
-      <DeleteDialog target={deleting} onClose={() => setDeleting(null)} />
+      {/* Above the search (D-260), which stays open behind. */}
+      <div className="relative z-[55]">
+        <DeleteDialog target={deleting} onClose={() => setDeleting(null)} />
+      </div>
     </>
   );
 }
@@ -211,7 +214,7 @@ function DeadlineItems({ value, onPick }: { value: string | null; onPick: (d: st
   if (!open)
     return (
       <Item
-        label={value ? `Deadline › ${fmtDateShort(value)}` : 'Deadline ›'}
+        label={value ? `Échéance › ${fmtDateShort(value)}` : 'Échéance ›'}
         onClick={() => setOpen(true)}
       />
     );
@@ -225,12 +228,12 @@ function DeadlineItems({ value, onPick }: { value: string | null; onPick: (d: st
         <input
           type="date"
           defaultValue={value ?? ''}
-          aria-label="Deadline"
+          aria-label="Échéance"
           style={{ minWidth: 0, flex: 1 }}
           onChange={(e) => e.target.value && onPick(e.target.value)}
         />
       </label>
-      {value && <Item label="Retirer la deadline" onClick={() => onPick(null)} />}
+      {value && <Item label="Retirer l’échéance" onClick={() => onPick(null)} />}
     </div>
   );
 }
@@ -255,7 +258,7 @@ function TaskItems({ t, onClose }: { t: Task; onClose: () => void }) {
             onPick={(dueDate) =>
               run.mutate(async () => {
                 await patch(`/tasks/${t.id}`, { dueDate });
-                toast(dueDate ? 'Deadline changée.' : 'Deadline retirée.');
+                toast(dueDate ? 'Échéance changée.' : 'Échéance retirée.');
               })
             }
           />
@@ -265,10 +268,22 @@ function TaskItems({ t, onClose }: { t: Task; onClose: () => void }) {
             onClick={() =>
               run.mutate(async () => {
                 await put(`/tasks/${t.id}/current-week`, { inWeek: !inWeek });
-                toast(inWeek ? 'Retirée de la semaine.' : 'Ajoutée à la semaine.');
+                toast(inWeek ? 'Retirée de la semaine en cours.' : 'Ajoutée à la semaine en cours.');
               })
             }
           />
+          {inWeek && (
+            <Item
+              label="Semaine prochaine"
+              disabled={run.isPending}
+              onClick={() =>
+                run.mutate(async () => {
+                  await post(`/tasks/${t.id}/next-week`); // D-251
+                  toast('Reportée à la semaine prochaine.');
+                })
+              }
+            />
+          )}
         </>
       )}
       <Item
@@ -369,7 +384,7 @@ function ProjectItems({ p, onClose }: { p: Project; onClose: () => void }) {
           onPick={(dueDate) =>
             run.mutate(async () => {
               await patch(`/projects/${p.id}`, { dueDate });
-              toast(dueDate ? 'Deadline changée.' : 'Deadline retirée.');
+              toast(dueDate ? 'Échéance changée.' : 'Échéance retirée.');
             })
           }
         />

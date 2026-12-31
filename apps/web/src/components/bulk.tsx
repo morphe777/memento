@@ -11,7 +11,7 @@ const ACTIONS = [
   ['complete', 'Terminer'],
   ['week', 'Ajouter à la semaine'],
   ['bonus', 'Mettre en bonus'],
-  ['dueDate', 'Deadline'],
+  ['dueDate', 'Échéance'],
   ['duration', 'Durée'],
   ['move', 'Déplacer vers un projet'],
   ['delete', 'Supprimer…'],
@@ -107,7 +107,7 @@ export function BulkBar({
         ))}
       </select>
       {action === 'dueDate' && (
-        <span title="Vide : retire la deadline">
+        <span title="Vide : retire l’échéance">
           <DateInput value={dueDate} onChange={setDueDate} />
         </span>
       )}

@@ -115,7 +115,7 @@ export function TaskListHint() {
 }
 
 const KIND_LABEL: Record<NaturalKind, string> = {
-  date: 'Deadline',
+  date: 'Échéance',
   recurrence: 'Répète',
   duration: 'Durée',
   domain: 'Domaine',

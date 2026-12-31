@@ -37,9 +37,6 @@ Règles :
 - Seul un projet sans "gaps" (complet) peut devenir projet du mois.
 - La charge (remainingMin des projets + inboxReserveMin) doit tenir dans availableMin, sans dépasser maxProjects projets menés de front.
 - Couvre si possible chaque objectif du trimestre (objectives) par au moins un projet ; un projet reconduit (carriedOver) est à finir en priorité, sauf raison contraire.`,
-  quarter: `Propose les objectifs du trimestre : la liste COMPLÈTE des objectifs à mener ce trimestre (ceux déjà au trimestre à garder + ceux à faire venir d'autres trimestres). Un objectif du trimestre non retenu sera reporté au trimestre suivant.
-- La charge (remainingMin) doit tenir dans availableMin, sans dépasser maxObjectives objectifs ; unknownSize = projets non chiffrés (la charge est alors un minimum).
-- Favorise la criticité (1 à 3), les deadlines proches, les objectifs en retard (overdue) et la couverture des méta-objectifs.`,
   describe: `Tu rédiges la description d'un élément de Mémento, l'outil personnel de l'utilisateur (Domaines › Méta-objectifs › Objectifs › Projets › Tâches). L'utilisateur relira et retouchera ton texte avant de l'enregistrer.
 Règles :
 - En français, tutoiement, concret et court : pas de remplissage ni de formules creuses.

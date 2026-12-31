@@ -320,7 +320,7 @@ function TaskLine({ t, compact = false }: { t: Entry | Planned; compact?: boolea
   const ghost = e?.kind === 'occurrence';
   const why = [
     t.projectTitle ?? 'Inbox',
-    e?.kind === 'occurrence' ? 'prochaine occurrence' : e?.kind === 'done' ? 'faite' : e ? 'deadline' : null,
+    e?.kind === 'occurrence' ? 'prochaine occurrence' : e?.kind === 'done' ? 'faite' : e ? 'échéance' : null,
     late ? 'en retard' : null,
   ]
     .filter(Boolean)

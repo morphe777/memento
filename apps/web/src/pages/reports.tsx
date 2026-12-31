@@ -19,7 +19,7 @@ import {
   Tabs,
 } from '../components/ui.tsx';
 import { ApiError, get, post } from '../lib/api.ts';
-import { fmtDateTime, fmtMin, fmtMonthName, shiftIsoWeek, weekNumber } from '../lib/format.ts';
+import { fmtDateTime, fmtMin, fmtMonthName, quarterLabel, shiftIsoWeek, weekNumber } from '../lib/format.ts';
 import { toast, useAction, useMe, useResolvedTheme, useSettings } from '../lib/hooks.ts';
 import type { Report, ReportRow, WeekPayload } from '../lib/types.ts';
 
@@ -38,7 +38,7 @@ function periodTitle(kind: Kind, key: string) {
     return new Intl.DateTimeFormat('fr-FR', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(
       new Date(`${key}-15T00:00:00Z`),
     );
-  return `${key.slice(5)} ${key.slice(0, 4)}`;
+  return quarterLabel(key);
 }
 
 export function ReportsPage() {
@@ -125,7 +125,7 @@ export function ReportPage({ id }: { id: string }) {
   const crumbs = [
     { label: 'Rapports', to: '/rapports' },
     { label: KIND_LABEL[r.kind], to: '/rapports' },
-    { label: r.kind === 'week' ? `S${weekNumber(r.periodKey)}` : r.periodKey },
+    { label: periodTitle(r.kind, r.periodKey) },
   ];
   return (
     <div className="flex flex-col gap-6">
@@ -153,7 +153,7 @@ function useGoToPeriod() {
     } catch (e) {
       toast(
         e instanceof ApiError && e.status === 404
-          ? `Pas de rapport ${KIND_LABEL[kind].toLowerCase()} pour ${key}.`
+          ? `Pas de rapport ${KIND_LABEL[kind].toLowerCase()} pour ${periodTitle(kind, key)}.`
           : 'Erreur',
         'error',
       );
@@ -605,6 +605,69 @@ function MonthReport({ r }: { r: Report }) {
   );
 }
 
+interface DriftFacts {
+  plannedCount: number;
+  plannedDone: number;
+  plannedDonePct: number | null;
+  unplannedCount: number;
+  unplannedMin: number;
+  unplannedSharePct: number;
+  unplannedTasks: { title: string; projectTitle: string; minutes: number }[];
+}
+
+/** D-99, D-257: the drift from the plan over the quarter: what was planned and done, and what was done outside it. */
+function Drift({ d }: { d: DriftFacts }) {
+  const longest = [...d.unplannedTasks].sort((a, b) => b.minutes - a.minutes).slice(0, 5);
+  return (
+    <Section
+      title={
+        <>
+          Dérive du plan
+          <InfoTip>
+            <span className="tip-p">
+              <b>Prévu et fait</b> : les tâches mises dans « Semaine » et faites avant la fin du trimestre.
+            </span>
+            <span className="tip-p">
+              <b>Hors plan</b> : le temps passé sur des tâches jamais prévues dans une semaine.
+            </span>
+          </InfoTip>
+        </>
+      }
+    >
+      <div className="flex flex-wrap gap-x-6 gap-y-1 text-[14px]">
+        <span>
+          Prévu et fait : <b>{d.plannedDonePct === null ? '—' : `${d.plannedDonePct} %`}</b>{' '}
+          <span style={{ color: 'var(--text-muted)' }}>
+            ({d.plannedDone} tâche{d.plannedDone > 1 ? 's' : ''} sur {d.plannedCount})
+          </span>
+        </span>
+        <span>
+          Hors plan : <b>{d.unplannedSharePct} %</b>{' '}
+          <span style={{ color: 'var(--text-muted)' }}>
+            du temps fait ({fmtMin(d.unplannedMin)}, {d.unplannedCount} tâche{d.unplannedCount > 1 ? 's' : ''}
+            )
+          </span>
+        </span>
+      </div>
+      {longest.length > 0 && (
+        <div className="flex flex-col gap-1 text-[13px]">
+          <span className="text-[12px]" style={{ color: 'var(--text-faint)' }}>
+            Les plus longues hors plan
+          </span>
+          {longest.map((t, i) => (
+            <div key={`${t.title}-${i}`} className="flex gap-3">
+              <span className="flex-1 min-w-0 truncate">
+                {t.title} <span style={{ color: 'var(--text-faint)' }}>· {t.projectTitle}</span>
+              </span>
+              <span className="mono flex-none">{fmtMin(t.minutes)}</span>
+            </div>
+          ))}
+        </div>
+      )}
+    </Section>
+  );
+}
+
 function QuarterReport({ r }: { r: Report }) {
   const p = r.payload as AnyPayload;
   const theme = useResolvedTheme();
@@ -615,7 +678,7 @@ function QuarterReport({ r }: { r: Report }) {
     <>
       <PageHeader
         eyebrow={generatedLabel(r.generatedAt)}
-        title={`Trimestre · ${p.period.label}`}
+        title={`Trimestre · ${quarterLabel(p.period.quarter)}`}
         actions={
           <>
             <button type="button" className="btn" onClick={() => go('quarter', p.navigation.previous)}>
@@ -667,6 +730,7 @@ function QuarterReport({ r }: { r: Report }) {
           ))}
         </Section>
       </div>
+      {p.drift && <Drift d={p.drift as DriftFacts} />}
       <Section title="Écart priorités / réalité" aside="ordre déclaré · heures réelles">
         {p.priorityGap.map((h: AnyPayload) => (
           <div key={h.name} className="flex items-center gap-3 text-[13px]">

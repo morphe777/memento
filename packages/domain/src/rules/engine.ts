@@ -306,7 +306,7 @@ function scoreTask(P: Prepared, t: EngineTask): ScoredTask {
     why =
       t.dueDate < P.monday
         ? `En retard depuis le ${frShort(t.dueDate)}`
-        : `Deadline ${frDay(t.dueDate)} ${frShort(t.dueDate)}`;
+        : `Échéance ${frDay(t.dueDate)} ${frShort(t.dueDate)}`;
   } else if (t.isExperience && input.experiencesDone < input.experienceTarget) {
     why = `Expériences : ${input.experiencesDone} / ${input.experienceTarget} en ${frMonth(input.experienceMonth)}`;
   } else if (waiting.length) {
@@ -327,7 +327,7 @@ function scoreTask(P: Prepared, t: EngineTask): ScoredTask {
     else if (key === 'A') why = `Reportée ${t.postponeCount} fois`;
     else if (key === 'R') why = `Projet du mois, ${fmtMin(lateMin)} de retard`;
     else if (key === 'U' && deadline)
-      why = t.dueDate ? `Deadline ${frShort(deadline)}` : `Fin du projet le ${frShort(deadline)}`;
+      why = t.dueDate ? `Échéance ${frShort(deadline)}` : `Échéance du projet : ${frShort(deadline)}`;
     else if (key === 'C') why = 'Suite logique : projet entamé';
     else if (project?.importance === 'high') why = 'Projet d’importance haute';
     else why = ''; // D-116: no « Famille = priorité n°2 », the domain is already the colour of the card
@@ -805,7 +805,7 @@ export function summarize(
     alerts.push({
       level: 'critical',
       code: 'DUE_NOT_PLANNED',
-      text: `${plural(dueLeft.length, 'tâche à deadline', 'tâches à deadline')} d'ici dimanche hors de la semaine`,
+      text: `${plural(dueLeft.length, 'tâche à échéance', 'tâches à échéance')} d'ici dimanche hors de la semaine`,
       items: dueLeft.map((t) => ({ id: t.id, title: t.title, type: 'task' })),
     });
   for (const name of GUARDED_DOMAIN_NAMES) {

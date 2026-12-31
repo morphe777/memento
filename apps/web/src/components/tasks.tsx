@@ -4,6 +4,7 @@ import {
   DndContext,
   type DragEndEvent,
   KeyboardSensor,
+  MouseSensor,
   PointerSensor,
   TouchSensor,
   useSensor,
@@ -200,6 +201,24 @@ export function useSortSensors() {
   );
 }
 
+/**
+ * D-255: the cards of a Kanban. With the mouse: drag at once. With a finger: a long press picks the card up, any
+ * other gesture scrolls the page (the whole card is the handle, so it cannot keep the gesture for itself).
+ */
+export function useCardSensors() {
+  return useSensors(
+    useSensor(MouseSensor, { activationConstraint: { distance: 4 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 300, tolerance: 8 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
+}
+export const CARD_TOUCH = {
+  touchAction: 'manipulation',
+  WebkitTouchCallout: 'none',
+  WebkitUserSelect: 'none',
+  userSelect: 'none',
+} as const;
+
 /** Ordered task list of a project or the Inbox; order = implicit prerequisite in sequential projects (DM-51). */
 /** D-182: the age of an Inbox task waiting too long (null = nothing to show). */
 export type TaskAge = { level: 'stale' | 'question'; days: number } | null;
@@ -380,7 +399,7 @@ export function TaskList({
                       </span>
                     )}
                     {t.dueDate && (
-                      <span style={{ color: 'var(--late-text)' }}>Deadline {fmtDateShort(t.dueDate)}</span>
+                      <span style={{ color: 'var(--late-text)' }}>Échéance {fmtDateShort(t.dueDate)}</span>
                     )}
                     {t.recurrenceRule && <span>Récurrente</span>}
                     {t.postponeCount > 0 && <span>Reportée {t.postponeCount} fois</span>}
@@ -513,8 +532,8 @@ export function QuickAdd({
                 setDueDate(v);
                 if (parsed?.dueDate) nat.undo(parsed.recurrenceRule ? 'recurrence' : 'date');
               }}
-              aria-label="Deadline"
-              title="Deadline (facultative)"
+              aria-label="Échéance"
+              title="Échéance (facultative)"
               style={{ flex: '1 1 150px', minWidth: 0 }}
             />
             <select
@@ -595,6 +614,13 @@ const RECURRENCES = [
   { value: 'FREQ=MONTHLY;INTERVAL=3', label: 'Chaque trimestre' },
   { value: 'FREQ=YEARLY', label: 'Chaque année' },
 ];
+
+/** D-241: « chaque mois » keeps its day once it met a short month; any other rule is shown as it is written. */
+const recurrenceLabel = (rule: string) => {
+  const m = /^(FREQ=MONTHLY(?:;INTERVAL=3)?);BYMONTHDAY=(\d+)$/.exec(rule);
+  const base = m && RECURRENCES.find((r) => r.value === m[1]);
+  return base ? `${base.label}, le ${m[2]}` : rule;
+};
 
 /**
  * Opens a task in a panel over the current page (user request 01/11/2026): closing it, whatever was done
@@ -684,6 +710,10 @@ function TaskForm({ t, onClose }: { t: TaskDetail; onClose: () => void }) {
   const toWeek = useAction(() => put(`/tasks/${t.id}/current-week`, { inWeek: !inWeek }), {
     toast: inWeek ? 'Retirée de la semaine en cours.' : 'Ajoutée à la semaine en cours.',
   });
+  // D-251: counted as a postponement, like the Monday close.
+  const postpone = useAction(() => post(`/tasks/${t.id}/next-week`), {
+    toast: 'Reportée à la semaine prochaine.',
+  });
   const cancel = useAction(
     () => patch(`/tasks/${t.id}`, { status: t.status === 'cancelled' ? 'todo' : 'cancelled' }),
     { onSuccess: onClose },
@@ -743,7 +773,7 @@ function TaskForm({ t, onClose }: { t: TaskDetail; onClose: () => void }) {
         <Field label="Durée">
           <DurationSelect value={f.durationMin} onChange={(v) => set('durationMin', v)} />
         </Field>
-        <Field label="Deadline">
+        <Field label="Échéance">
           <DateInput value={f.dueDate} onChange={(v) => set('dueDate', v)} />
         </Field>
       </div>
@@ -814,7 +844,7 @@ function TaskForm({ t, onClose }: { t: TaskDetail; onClose: () => void }) {
                 </option>
               ))}
               {f.recurrenceRule && !RECURRENCES.some((r) => r.value === f.recurrenceRule) && (
-                <option value={f.recurrenceRule}>{f.recurrenceRule}</option>
+                <option value={f.recurrenceRule}>{recurrenceLabel(f.recurrenceRule)}</option>
               )}
             </select>
           </Field>
@@ -845,6 +875,16 @@ function TaskForm({ t, onClose }: { t: TaskDetail; onClose: () => void }) {
             {inWeek ? 'Retirer de la semaine' : '+ Semaine en cours'}
           </button>
         )}
+        {t.status === 'todo' && inWeek && (
+          <button
+            type="button"
+            className="btn"
+            onClick={() => postpone.mutate(undefined)}
+            disabled={postpone.isPending}
+          >
+            Semaine prochaine
+          </button>
+        )}
         <button type="button" className="btn" onClick={() => cancel.mutate(undefined)}>
           {t.status === 'cancelled' ? 'Réactiver' : 'Annuler la tâche'}
         </button>
@@ -853,7 +893,7 @@ function TaskForm({ t, onClose }: { t: TaskDetail; onClose: () => void }) {
           className="btn"
           disabled={duplicate.isPending}
           onClick={() => duplicate.mutate(undefined)}
-          title="Une copie à faire, juste sous celle-ci, sans deadline ni semaine"
+          title="Une copie à faire, juste sous celle-ci, sans échéance ni semaine"
         >
           Dupliquer
         </button>

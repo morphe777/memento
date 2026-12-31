@@ -33,7 +33,15 @@ import {
   StatusPill,
 } from '../components/ui.tsx';
 import { ApiError, changedFields, del, get, patch, post } from '../lib/api.ts';
-import { CLOSED_STYLE, fmtDate, fmtMin, fmtMonthName, isClosed, STATUS_LABEL } from '../lib/format.ts';
+import {
+  CLOSED_STYLE,
+  fmtDate,
+  fmtMin,
+  fmtMonthName,
+  isClosed,
+  quarterLabel,
+  STATUS_LABEL,
+} from '../lib/format.ts';
 import {
   toast,
   toastCreated,
@@ -60,7 +68,7 @@ const OBJ_RECURRENCE_INFO = (
     <span className="tip-p">Un objectif qui revient (bilan santé, révision du budget…).</span>
     <span className="tip-li">
       <b>Clos</b> (atteint, partiel ou manqué ; pas abandonné) : Mémento le recrée pour le trimestre ou
-      l'année suivante, deadline décalée d'autant ;
+      l'année suivante, échéance décalée d'autant ;
     </span>
     <span className="tip-li">
       Planifier › Plan montre <b>en pointillé</b> ses occurrences à venir.
@@ -217,14 +225,14 @@ export function ObjectivesPage() {
                     <div className="flex justify-between items-start gap-3">
                       <span className="text-[16px] font-semibold hover:underline">{o.title}</span>
                       <span className="mono text-[12px] flex-none" style={{ color: 'var(--text-faint)' }}>
-                        {o.quarter}
+                        {quarterLabel(o.quarter)}
                       </span>
                     </div>
                     <div className="text-[13px]" style={{ color: 'var(--text-faint)' }}>
                       {o.smartIndicator
                         ? `${o.smartIndicator} → ${o.smartTarget}`
                         : 'Indicateur SMART à préciser'}{' '}
-                      · deadline {fmtDate(o.deadline)}
+                      · échéance {fmtDate(o.deadline)}
                     </div>
                     <Progress pct={o.progressPct} />
                     <div
@@ -380,7 +388,7 @@ export function ObjectivePanel({
   /** D-40: an edit is saved when the drawer closes (outside click, ✕); Escape discards. A creation needs « Créer ». */
   const close = () => {
     if (!objective || !Object.keys(changedFields(f, initial.current)).length) return onClose();
-    if (!f.title.trim() || !f.deadline) return toast('Titre et deadline sont obligatoires.', 'error');
+    if (!f.title.trim() || !f.deadline) return toast('Titre et échéance sont obligatoires.', 'error');
     if (!save.isPending) save.mutate(undefined);
   };
   return (
@@ -420,7 +428,7 @@ export function ObjectivePanel({
               label="Trimestre"
               info={
                 <>
-                  La deadline est <b>le dernier jour du trimestre</b> ; tu peux la préciser plus bas.
+                  L’échéance est <b>le dernier jour du trimestre</b> ; tu peux la préciser plus bas.
                 </>
               }
             >
@@ -491,7 +499,7 @@ export function ObjectivePanel({
                 </Field>
               </div>
               <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>
-                <Field label="Deadline (dans le trimestre)">
+                <Field label="Échéance (dans le trimestre)">
                   <DateInput value={f.deadline} min={me.data?.today} onChange={(v) => set('deadline', v)} />
                 </Field>
                 <Field label="Récurrence" info={OBJ_RECURRENCE_INFO}>
@@ -572,7 +580,7 @@ export function ObjectivePanel({
             </Field>
           </div>
           <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>
-            <Field label="Deadline (dans le trimestre)">
+            <Field label="Échéance (dans le trimestre)">
               <DateInput value={f.deadline} min={me.data?.today} onChange={(v) => set('deadline', v)} />
             </Field>
             <Field label="Récurrence" info={OBJ_RECURRENCE_INFO}>
@@ -1139,7 +1147,7 @@ export function ObjectivePage({ id }: { id: string }) {
           ]}
         />
         <PageHeader
-          eyebrow={`${o.data.quarter} · deadline ${fmtDate(o.data.deadline)} · criticité ${o.data.criticality}/3 · ${STATUS_LABEL[o.data.status]}`}
+          eyebrow={`${quarterLabel(o.data.quarter)} · échéance ${fmtDate(o.data.deadline)} · criticité ${o.data.criticality}/3 · ${STATUS_LABEL[o.data.status]}`}
           title={<span style={isClosed(o.data.status) ? CLOSED_STYLE : undefined}>{o.data.title}</span>}
           actions={
             <>
@@ -1386,8 +1394,6 @@ export function DomainPage({ id }: { id: string }) {
 }
 
 // ---------- Carte (meta-objectives × quarters, project paths) ----------
-
-const quarterLabel = (q: string) => `T${q.slice(-1)} ${q.slice(0, 4)}`;
 
 function PathStatus({ p }: { p: ObjectivesMap['lanes'][number]['objectives'][number]['path'][number] }) {
   const base = {

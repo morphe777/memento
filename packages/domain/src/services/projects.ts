@@ -492,9 +492,10 @@ export function completeProject(ctx: Ctx, id: string, success?: unknown) {
       .where(eq(project.id, id))
       .run();
     const after = getProject(ctx, id);
-    audit(ctx, 'project', id, 'complete', before, after);
     refreshObjectiveProgress(ctx, after.objectiveId);
     const next = renewProject(ctx, id); // D-62: a recurring project starts again for the next period
+    // D-249: written after the next occurrence, so that any later line on it means it was touched.
+    audit(ctx, 'project', id, 'complete', before, after);
     return {
       ...after,
       nextOccurrenceId: next?.id ?? null,

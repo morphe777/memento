@@ -2,7 +2,7 @@
 // functions (same rules, same journal: the undo writes its own lines, stamped `undo_of`). Only the latest change of
 // an element can be undone (an older one would erase the newer ones); a creation is undone by deleting it; a
 // deletion cannot be undone (the nightly backup is the safety net). An applied plan draft is undone as a whole.
-import { and, eq, getTableColumns, inArray, isNull, schema, sql } from '@memento/db';
+import { and, eq, getTableColumns, gt, inArray, isNull, ne, schema, sql } from '@memento/db';
 import { type Ctx, ctxNow, ctxNowIso, tx } from '../context.ts';
 import { DomainError, NotFoundError } from '../errors.ts';
 import {
@@ -65,8 +65,54 @@ const PROJECT_SPECIAL = ['status', 'monthFlag', 'dependsOn', 'groupIds', 'extend
 
 const before = (diff: Diff) => Object.fromEntries(Object.entries(diff).map(([k, v]) => [k, v[0]]));
 
+/**
+ * D-249: undoing the end of a recurring project also removes the occurrence it created, unless something was done on
+ * it since: a journal line on it or on one of its tasks or resources, a task chosen by hand for a week, a project
+ * waiting for it.
+ */
+function dropUntouchedRenewal(ctx: Ctx, line: Seq) {
+  const next = ctx.db.select().from(schema.project).where(eq(schema.project.previousId, line.entityId)).get();
+  if (!next) return;
+  const tasks = ctx.db.select({ id: task.id }).from(task).where(eq(task.projectId, next.id)).all();
+  const ids = new Set([next.id, ...tasks.map((t) => t.id)]);
+  const touched = ctx.db
+    .select(withSeq)
+    .from(auditLog)
+    .where(gt(sql`${auditLog}.rowid`, line.seq))
+    .all()
+    .some(
+      (l) =>
+        ids.has(l.entityId) ||
+        Object.entries((l.diff ?? {}) as Diff).some(
+          ([k, v]) => ['projectId', 'ownerId'].includes(k) && v.some((x) => ids.has(String(x))),
+        ),
+    );
+  const { weekPlanItem, projectDependency } = schema;
+  const chosen =
+    tasks.length > 0 &&
+    ctx.db
+      .select({ id: weekPlanItem.id })
+      .from(weekPlanItem)
+      .where(
+        and(
+          inArray(
+            weekPlanItem.taskId,
+            tasks.map((t) => t.id),
+          ),
+          ne(weekPlanItem.source, 'engine'),
+        ),
+      )
+      .get();
+  const awaited = ctx.db
+    .select()
+    .from(projectDependency)
+    .where(eq(projectDependency.dependsOnProjectId, next.id))
+    .get();
+  if (!touched && !chosen && !awaited) deleteProject(ctx, next.id);
+}
+
 /** What undoing this line does, or null when it cannot be undone. */
-function inverse(line: Line): ((ctx: Ctx) => void) | null {
+function inverse(line: Seq): ((ctx: Ctx) => void) | null {
   const type = line.entityType;
   const id = line.entityId;
   if (line.action === 'delete') return null;
@@ -82,6 +128,7 @@ function inverse(line: Line): ((ctx: Ctx) => void) | null {
     const special = Object.keys(old).filter((k) => PROJECT_SPECIAL.includes(k));
     if (!special.length && !Object.keys(patch).length) return null;
     return (ctx) => {
+      if (line.action === 'complete') dropUntouchedRenewal(ctx, line); // D-249
       // A status change leaves the month (updateProject): the month it had is read first.
       const now = getProject(ctx, id);
       const was = ('monthFlag' in old ? old.monthFlag : now.monthFlag) as string | null;

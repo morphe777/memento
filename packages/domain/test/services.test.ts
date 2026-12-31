@@ -414,7 +414,7 @@ describe('L3 planification', () => {
     ]);
     const inboxRow = page.groups[0].cards[0].tasks.find((t) => t.taskId === inbox.id)!;
     expect(inboxRow.selection).toBe('week');
-    expect(inboxRow.why).toMatch(/Deadline jeudi/);
+    expect(inboxRow.why).toMatch(/Échéance jeudi/);
     const pvCard = page.groups[1].cards.find((c) => c.projectId === pv.id)!;
     const visible = pvCard.tasks.length;
     // Engine suggestion placed in Bonus counts as chosen, so the next task is revealed and unlocked (V-16).
@@ -999,7 +999,7 @@ describe('D-58 Proposer avec l’IA', () => {
   it('refuses an unreadable answer and reports the configuration status', async () => {
     const ctx = makeCtx();
     await expect(
-      proposeWithAi(ctx, 'quarter', '2026-Q4', async () => ({ text: 'désolé', model: 'x' })),
+      proposeWithAi(ctx, 'month', '2026-11', async () => ({ text: 'désolé', model: 'x' })),
     ).rejects.toMatchObject({ code: 'AI_BAD_ANSWER' });
     expect(() => parseJsonObject('```json\n{"a":1}\n```')).not.toThrow();
     const s = getSettings(ctx);

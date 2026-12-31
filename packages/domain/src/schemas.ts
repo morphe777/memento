@@ -160,8 +160,8 @@ export const projectGroupsBody = z.object({
 export const projectCompleteBody = z.object({ success: z.boolean().optional() });
 /** D-58: « Proposer avec l'IA » on one tab of Planifier. */
 export const aiProposeBody = z.object({
-  scope: z.enum(['week', 'month', 'quarter']),
-  period: z.string().regex(/^\d{4}-(W\d{2}|\d{2}|Q[1-4])$/),
+  scope: z.enum(['week', 'month']),
+  period: z.string().regex(/^\d{4}-(W\d{2}|\d{2})$/),
 });
 const aiProvider = z.enum(['none', 'anthropic', 'openai', 'openrouter', 'google', 'ollama', 'custom']);
 /** D-66: API key typed in Configuration › IA (empty: cleared). */

@@ -65,7 +65,6 @@ export const settingsSchema = z.object({
   'ai.prompt.week_focus': z.string().trim().min(1).max(8000),
   'ai.prompt.month': z.string().trim().min(1).max(8000),
   'ai.prompt.month_focus': z.string().trim().min(1).max(8000),
-  'ai.prompt.quarter': z.string().trim().min(1).max(8000),
   'ai.prompt.describe': z.string().trim().min(1).max(8000),
   'ai.prompt.breakdown': z.string().trim().min(1).max(8000),
   'ai.prompt.path': z.string().trim().min(1).max(8000),
@@ -151,7 +150,6 @@ export const DEFAULT_SETTINGS: Settings = {
   'ai.prompt.week_focus': DEFAULT_AI_PROMPTS.week_focus, // D-175: « Cap de la semaine »
   'ai.prompt.month': DEFAULT_AI_PROMPTS.month,
   'ai.prompt.month_focus': DEFAULT_AI_PROMPTS.month_focus, // D-213: « Cap du mois »
-  'ai.prompt.quarter': DEFAULT_AI_PROMPTS.quarter,
   'ai.prompt.describe': DEFAULT_AI_PROMPTS.describe, // D-68: « Rédiger avec l'IA »
   'ai.prompt.breakdown': DEFAULT_AI_PROMPTS.breakdown, // D-70: « Découper avec l'IA »
   'ai.prompt.path': DEFAULT_AI_PROMPTS.path, // D-75: « Proposer un chemin avec l'IA »

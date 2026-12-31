@@ -51,7 +51,7 @@ export function WeekPage({ semaine }: { semaine?: string }) {
 /** D-207: a « Bonus » task goes to « Semaine », from Ma semaine. */
 function ToWeekButton({ id }: { id: string }) {
   const run = useAction(() => put(`/tasks/${id}/current-week`, { inWeek: true }), {
-    toast: 'Ajoutée à la semaine.',
+    toast: 'Ajoutée à la semaine en cours.',
   });
   return (
     <button
@@ -232,7 +232,7 @@ function ViewToggles({ view }: { view: ReturnType<typeof useWeekView> }) {
         title="Changer le tri"
         onClick={() => view.setSort(view.sort === 'domain' ? 'deadline' : 'domain')}
       >
-        {view.sort === 'domain' ? 'Tri par domaine' : 'Tri par deadline'}
+        {view.sort === 'domain' ? 'Tri par domaine' : 'Tri par échéance'}
       </button>
       <label className="flex items-center gap-1.5 cursor-pointer">
         <input type="checkbox" checked={view.showDone} onChange={(e) => view.setShowDone(e.target.checked)} />
@@ -342,7 +342,7 @@ function WeekDesktop({ ex }: { ex: Execution }) {
             <UnplannedButton ex={ex} onClick={() => setUnplannedOpen(true)} />
           </span>
         </div>
-        {!ex.plan || ex.tasks.length === 0 ? (
+        {ex.tasks.length === 0 ? (
           <Empty>
             Pas encore de plan pour cette semaine.{' '}
             <Link to="/planifier" search={{ semaine: ex.isoWeek }} className="underline">
@@ -636,7 +636,7 @@ function UrgencyTag({ t, small }: { t: Row; small?: boolean }) {
   return (
     <span
       className="flex-none inline-flex items-center gap-1 whitespace-nowrap"
-      title={`Deadline ${fmtDateShort(t.deadline)}`}
+      title={`Échéance ${fmtDateShort(t.deadline)}`}
       style={{
         fontSize: small ? 11 : 12,
         fontWeight: 500,
@@ -790,7 +790,7 @@ function WeekPhone({ ex }: { ex: Execution }) {
           <ViewToggles view={view} />
           <DriftLine ex={ex} />
         </div>
-        {(!ex.plan || ex.tasks.length === 0) && <Empty>Pas encore de plan pour cette semaine.</Empty>}
+        {ex.tasks.length === 0 && <Empty>Pas encore de plan pour cette semaine.</Empty>}
         {ex.tasks.length > 0 && tasks.length === 0 && <AllDone ex={ex} />}
         {tasks.map((t, i) => {
           const color = dl.color(t.domainId);
@@ -812,11 +812,6 @@ function WeekPhone({ ex }: { ex: Execution }) {
                 />
                 <div className="flex-1 min-w-0 flex flex-col gap-[3px]">
                   <span className="text-[15px] font-semibold">
-                    {t.focusN != null && (
-                      <span style={{ marginRight: 6, verticalAlign: 'middle' }}>
-                        <RankDot n={t.focusN} />
-                      </span>
-                    )}
                     <button
                       type="button"
                       className="link-btn"
@@ -827,22 +822,31 @@ function WeekPhone({ ex }: { ex: Execution }) {
                     </button>{' '}
                     {t.unplanned && <UnplannedBadge />}
                   </span>
-                  {/* User request 04/11/2026: no room for a column, the project sits under the title. */}
-                  {/* D-189: the project opens from here. */}
-                  {t.projectId ? (
-                    <Link
-                      to="/projets/$id"
-                      params={{ id: t.projectId }}
-                      className="text-[13px] truncate"
-                      style={{ color: 'var(--text-muted)', padding: '2px 0' }}
-                    >
-                      {t.projectTitle}
-                    </Link>
-                  ) : (
-                    <span className="text-[12px] truncate" style={{ color: 'var(--text-faint)' }}>
-                      Inbox
-                    </span>
-                  )}
+                  {/* D-256: the title alone on the first line, on the whole width; everything else under it. */}
+                  <span className="flex items-center gap-2" style={{ minHeight: 28 }}>
+                    {t.focusN != null && <RankDot n={t.focusN} />}
+                    <UrgencyTag t={t} small />
+                    <Duration min={t.durationMin} small />
+                    {/* D-189: the project opens from here. */}
+                    {t.projectId ? (
+                      <Link
+                        to="/projets/$id"
+                        params={{ id: t.projectId }}
+                        className="text-[13px] truncate flex-1 min-w-0"
+                        style={{ color: 'var(--text-muted)', padding: '4px 0' }}
+                      >
+                        {t.projectTitle}
+                      </Link>
+                    ) : (
+                      <span
+                        className="text-[13px] truncate flex-1 min-w-0"
+                        style={{ color: 'var(--text-faint)' }}
+                      >
+                        Inbox
+                      </span>
+                    )}
+                    {current && <TodayButton t={t} />}
+                  </span>
                   {view.showDetail && (
                     <span
                       className="text-[12px] flex flex-wrap gap-1.5 items-center"
@@ -858,9 +862,6 @@ function WeekPhone({ ex }: { ex: Execution }) {
                     <ActualTime taskId={t.taskId} durationMin={t.durationMin} actualMin={t.actualMin} />
                   )}
                 </div>
-                <UrgencyTag t={t} small />
-                <Duration min={t.durationMin} small />
-                {current && <TodayButton t={t} />}
               </div>
             </Fragment>
           );

@@ -165,3 +165,6 @@ export function parseDuration(text: string): number | null {
   if (n) return Number(s) <= 12 ? Math.round(Number(s) * 60) : Math.round(Number(s));
   return null;
 }
+
+/** « 2026-Q4 » → « T4 2026 » (D-253): the one way a quarter is written on screen. */
+export const quarterLabel = (q: string) => `T${q.slice(-1)} ${q.slice(0, 4)}`;

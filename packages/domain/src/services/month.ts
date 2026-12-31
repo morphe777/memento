@@ -3,6 +3,7 @@
 import { and, asc, eq, gte, inArray, isNull, lte, schema } from '@memento/db';
 import { type Ctx, ctxNow } from '../context.ts';
 import { DomainError } from '../errors.ts';
+import { isOnVacation } from '../rules/daily.ts';
 import { FOCUS_ORDER, objectiveFocus } from '../rules/objectives.ts';
 import { getSettings } from '../settings.ts';
 import {
@@ -21,12 +22,16 @@ import { serializeProjects } from './projects.ts';
 
 const { project, objective, task, weekPlan, domain } = schema;
 
-/** Capacity of a period: each ISO week's budget (adjusted plan or default), prorated by its days in the period. */
+/**
+ * Capacity of a period: each ISO week's budget (adjusted plan or default), prorated by its days in the period.
+ * D-250: a day of vacation gives no time, as for the quarter; `daysOff` tells how many of `days` they are.
+ */
 export function capacityBetween(ctx: Ctx, first: string, last: string) {
   const s = getSettings(ctx);
   const weeks: {
     isoWeek: string;
     days: number;
+    daysOff: number;
     budgetMin: number;
     shareMin: number;
     reason: string | null;
@@ -34,14 +39,17 @@ export function capacityBetween(ctx: Ctx, first: string, last: string) {
   for (let d = first; d <= last; d = addDays(d, 1)) {
     const w = isoWeekOf(d);
     const row = weeks.find((x) => x.isoWeek === w);
-    if (row) row.days += 1;
-    else weeks.push({ isoWeek: w, days: 1, budgetMin: 0, shareMin: 0, reason: null });
+    const off = isOnVacation(d, s['notify.vacations']) ? 1 : 0;
+    if (row) {
+      row.days += 1;
+      row.daysOff += off;
+    } else weeks.push({ isoWeek: w, days: 1, daysOff: off, budgetMin: 0, shareMin: 0, reason: null });
   }
   for (const w of weeks) {
     const plan = ctx.db.select().from(weekPlan).where(eq(weekPlan.isoWeek, w.isoWeek)).get();
     w.budgetMin = plan?.budgetMin ?? s['budget.weekly_min'];
     w.reason = plan?.budgetReason ?? null;
-    w.shareMin = Math.round((w.budgetMin * w.days) / 7);
+    w.shareMin = Math.round((w.budgetMin * (w.days - w.daysOff)) / 7);
   }
   return { weeks, capacityMin: weeks.reduce((a, w) => a + w.shareMin, 0) };
 }

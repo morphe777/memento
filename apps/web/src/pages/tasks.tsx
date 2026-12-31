@@ -6,7 +6,7 @@ import { Link, useNavigate } from '@tanstack/react-router';
 import { type ReactNode, useState } from 'react';
 import { CaptureSheet } from '../components/capture.tsx';
 import { Breadcrumb, usePageFab } from '../components/shell.tsx';
-import { LockIcon, TaskDrawer, useSortSensors } from '../components/tasks.tsx';
+import { CARD_TOUCH, LockIcon, TaskDrawer, useCardSensors } from '../components/tasks.tsx';
 import {
   DomainFilter,
   Duration,
@@ -163,7 +163,7 @@ export function TaskBoard({
   onOpen: (id: string) => void;
   showProject?: boolean;
 }) {
-  const sensors = useSortSensors();
+  const sensors = useCardSensors();
   const move = useAction(async ({ t, to }: { t: BoardTask; to: Bucket }) => {
     if (to === 'done') return post(`/tasks/${t.id}/complete`);
     if (t.bucket === 'done') {
@@ -282,7 +282,7 @@ function BoardCard({
       style={{
         padding: '10px 12px',
         transform: transform ? `translate(${transform.x}px, ${transform.y}px)` : undefined,
-        touchAction: 'none',
+        ...CARD_TOUCH,
         zIndex: transform ? 10 : undefined,
         position: 'relative',
         opacity: t.bucket === 'done' ? 0.6 : 1,
@@ -294,7 +294,7 @@ function BoardCard({
           type="button"
           className="flex-1 min-w-0 text-left border-0 bg-transparent p-0 text-[14px] font-medium cursor-pointer hover:underline"
           style={{ textDecoration: t.bucket === 'done' ? 'line-through' : undefined }}
-          onPointerDown={(e) => e.stopPropagation()}
+          onMouseDown={(e) => e.stopPropagation()}
           onClick={() => onOpen(t.id)}
         >
           {t.title}
@@ -309,7 +309,7 @@ function BoardCard({
               params={{ id: t.projectId }}
               className="truncate"
               style={{ maxWidth: '100%' }}
-              onPointerDown={(e) => e.stopPropagation()}
+              onMouseDown={(e) => e.stopPropagation()}
             >
               {t.projectTitle}
             </Link>
@@ -321,7 +321,7 @@ function BoardCard({
           <PlannedBadge week={t.plannedWeek} bonus={t.plannedBonus} />
         )}
         {t.locked && <LockIcon />}
-        {t.dueDate && <span style={{ color: 'var(--late-text)' }}>Deadline {fmtDateShort(t.dueDate)}</span>}
+        {t.dueDate && <span style={{ color: 'var(--late-text)' }}>Échéance {fmtDateShort(t.dueDate)}</span>}
         {t.postponeCount > 0 && <span>Reportée {t.postponeCount}×</span>}
       </div>
     </div>
@@ -364,7 +364,7 @@ export function TaskTable({
             {showProject && th('project', 'Projet')}
             {th('domain', 'Domaine')}
             {th('bucket', 'État')}
-            {th('dueDate', 'Deadline')}
+            {th('dueDate', 'Échéance')}
             {th('postpone', 'Reports', 'right')}
             {th('duration', 'Durée', 'right')}
           </tr>

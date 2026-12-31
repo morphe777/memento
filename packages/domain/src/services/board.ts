@@ -4,7 +4,7 @@ import { eq, schema } from '@memento/db';
 import { audit, type Ctx, ctxNow, ctxNowIso, tx } from '../context.ts';
 import { DomainError } from '../errors.ts';
 import { taskBucket } from '../rules/tasks.ts';
-import { currentWeek, parisDate, weekMonday } from '../time.ts';
+import { currentWeek, parisDate, shiftWeek, weekMonday } from '../time.ts';
 import { getPlanRow, planItemsOf, planTasks, setWeekItems } from './planning.ts';
 import { getProjectRow, serializeProjects } from './projects.ts';
 import { getTask, getTaskRow, listTasks } from './tasks.ts';
@@ -61,6 +61,33 @@ export function setTaskInCurrentWeek(
     );
   }
   return getTask(ctx, taskId);
+}
+
+/**
+ * D-251 « Semaine prochaine »: a task to do of « Semaine » this week goes to « Semaine » of the next one, in one
+ * step. Counted as a postponement, as if the Monday close had carried it over (RB-10): one rule.
+ */
+export function postponeTaskToNextWeek(ctx: Ctx, taskId: string) {
+  return tx(ctx, () => {
+    const before = getTaskRow(ctx, taskId); // 404 if unknown
+    const week = currentWeek(ctxNow(ctx));
+    const plan = getPlanRow(ctx, week);
+    const inWeek = plan && planItemsOf(ctx, plan.id).some((x) => x.taskId === taskId && x.kind === 'week');
+    if (!inWeek || before.status !== 'todo')
+      throw new DomainError(
+        'NOT_IN_WEEK',
+        'Seule une tâche à faire de la semaine en cours peut passer à la semaine prochaine.',
+      );
+    setTaskInCurrentWeek(ctx, taskId, false);
+    planTasks(ctx, shiftWeek(week, 1), [taskId], 'week');
+    ctx.db
+      .update(task)
+      .set({ postponeCount: before.postponeCount + 1, todayOn: null, updatedAt: ctxNowIso(ctx) })
+      .where(eq(task.id, taskId))
+      .run();
+    audit(ctx, 'task', taskId, 'postpone', before, getTaskRow(ctx, taskId));
+    return getTask(ctx, taskId);
+  });
 }
 
 /**

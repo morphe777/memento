@@ -4,14 +4,14 @@ import { fmtMin, isValidDate, isValidQuarter, quarterEnd, quarterOf, quarterStar
 /** RB-05 (DM-12): deadline mandatory and ≤ end of the objective's quarter. Returns the quarter. */
 export function checkObjectiveDeadline(deadline: string | null | undefined, quarter?: string | null): string {
   if (!deadline || !isValidDate(deadline)) {
-    throw new DomainError('DEADLINE_REQUIRED', 'Un objectif a une deadline (horizon 1 trimestre).');
+    throw new DomainError('DEADLINE_REQUIRED', 'Un objectif a une échéance (horizon 1 trimestre).');
   }
   const q = quarter ?? quarterOf(deadline);
   if (!isValidQuarter(q)) throw new DomainError('INVALID_QUARTER', 'Trimestre attendu au format 2026-Q4.');
   if (deadline > quarterEnd(q)) {
     throw new DomainError(
       'DEADLINE_AFTER_QUARTER',
-      `La deadline doit tomber au plus tard le ${quarterEnd(q)}.`,
+      `L’échéance doit tomber au plus tard le ${quarterEnd(q)}.`,
     );
   }
   return q;
@@ -22,7 +22,7 @@ export function checkDeadlineNotBefore(deadline: string, quarter: string): void 
   if (deadline < quarterStart(quarter))
     throw new DomainError(
       'DEADLINE_BEFORE_QUARTER',
-      `La deadline doit tomber dans le trimestre, à partir du ${quarterStart(quarter)}.`,
+      `L’échéance doit tomber dans le trimestre, à partir du ${quarterStart(quarter)}.`,
     );
 }
 

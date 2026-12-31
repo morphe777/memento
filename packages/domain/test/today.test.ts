@@ -9,6 +9,7 @@ import {
   getTask,
   setTaskToday,
   setWeekItems,
+  updateTask,
 } from '../src/index.ts';
 import { makeCtx } from './helpers.ts';
 
@@ -75,5 +76,19 @@ describe('D-220: tasks of the day', () => {
     setTaskToday(ctx, a.id, true);
     expect(today('2026-W45')).toEqual([]);
     expect(duplicateTask(ctx, a.id).todayOn).toBeNull();
+  });
+  it("D-259: a task that gets today's deadline is chosen for today", () => {
+    const { ctx, today } = week();
+    const day = '2026-10-26';
+    const created = createTask(ctx, { title: 'Garagiste', dueDate: day });
+    expect(created.todayOn).toBe(day);
+    expect(today()).toEqual(['Garagiste']);
+    // The deadline of another day plans the week only; changed to today, the task joins the section.
+    const later = createTask(ctx, { title: 'Compteur', dueDate: '2026-10-27' });
+    expect(later.todayOn).toBeNull();
+    expect(updateTask(ctx, later.id, { dueDate: day }).todayOn).toBe(day);
+    // Taken out by hand, it stays out: another change does not put it back.
+    setTaskToday(ctx, later.id, false);
+    expect(updateTask(ctx, later.id, { title: 'Compteur d’eau' }).todayOn).toBeNull();
   });
 });

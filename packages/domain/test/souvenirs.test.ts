@@ -578,7 +578,7 @@ describe('every lived experience has its souvenir (D-157)', () => {
       const f = photoFile(ctx.photosDir!, s.photos[0].id, size);
       if (existsSync(f)) utimesSync(f, new Date('2000-01-01'), new Date('2000-01-01'));
     }
-    expect(sweepPhotoFiles(ctx, 0)).toBe(3);
+    expect(sweepPhotoFiles(ctx, 0).trashed).toBe(3); // D-243: to the trash
     expect(existsSync(photoFile(ctx.photosDir!, s.photos[0].id, 'full'))).toBe(false);
   });
   it('export, import and purge carry the souvenirs (rows; files stay in the data folder)', async () => {

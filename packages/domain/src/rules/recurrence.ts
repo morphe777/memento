@@ -1,6 +1,6 @@
 import rrulePkg from 'rrule';
 import { DomainError } from '../errors.ts';
-import { addMonths, quarterOf, quarterStart } from '../time.ts';
+import { addMonths, monthEnd, monthOf, quarterOf, quarterStart } from '../time.ts';
 
 const { RRule } = rrulePkg as unknown as typeof import('rrule');
 
@@ -56,9 +56,65 @@ export function checkRecurrenceRule(rule: string | null | undefined): void {
   if (!after(parseRule(rule), '2026-01-01')) throw INVALID();
 }
 
+/**
+ * D-241: « le 31 » (or the 29th, the 30th) is the last day of a shorter month, never a skipped month. Each such day
+ * becomes « the last existing day from the 28th to it »; February 29th falls on the 28th outside leap years.
+ */
+function lastDayRules(rule: string): string[] {
+  const parts = Object.fromEntries(
+    rule
+      .replace(/^RRULE:/, '')
+      .split(';')
+      .map((p) => p.split('=') as [string, string]),
+  );
+  const days = parts.BYMONTHDAY?.split(',').map(Number) ?? [];
+  const high = days.filter((d) => d > 28);
+  if (!high.length || parts.BYDAY || !['MONTHLY', 'YEARLY'].includes(parts.FREQ)) return [rule];
+  const write = (p: Record<string, string>) =>
+    Object.entries(p)
+      .map(([k, v]) => `${k}=${v}`)
+      .join(';');
+  const low = days.filter((d) => d <= 28);
+  // The last day is chosen inside a month: a yearly rule is cut month by month.
+  const months =
+    parts.FREQ === 'YEARLY'
+      ? (parts.BYMONTH?.split(',') ?? Array.from({ length: 12 }, (_, i) => String(i + 1)))
+      : [parts.BYMONTH];
+  return [
+    ...(low.length ? [write({ ...parts, BYMONTHDAY: low.join(',') })] : []),
+    ...high.flatMap((d) =>
+      months.map((m) =>
+        write({
+          ...parts,
+          ...(m ? { BYMONTH: m } : {}),
+          BYMONTHDAY: Array.from({ length: d - 27 }, (_, i) => 28 + i).join(','),
+          BYSETPOS: '-1',
+        }),
+      ),
+    ),
+  ];
+}
+
+/**
+ * D-241: « chaque mois » from the 29th, 30th or 31st (or « chaque année » from February 29th) keeps its day: written
+ * in the rule, else a short month would move every following occurrence. Any other rule is returned as it is.
+ */
+export function anchoredRule(rule: string, referenceDate: string): string {
+  const day = Number(referenceDate.slice(8, 10));
+  if (day < 29 || /BY(DAY|MONTHDAY|MONTH)=/.test(rule)) return rule;
+  if (/FREQ=MONTHLY/.test(rule)) return `${rule};BYMONTHDAY=${day}`;
+  if (/FREQ=YEARLY/.test(rule) && referenceDate.slice(5, 7) === '02')
+    return `${rule};BYMONTH=2;BYMONTHDAY=${day}`;
+  return rule;
+}
+
 /** RB-11 (DM-41): next occurrence date strictly after the reference date (YYYY-MM-DD). C-05: checked first. */
 export function nextOccurrence(rule: string, referenceDate: string): string | null {
-  return after(parseRule(rule), referenceDate);
+  if (!after(parseRule(rule), '2026-01-01')) return null; // C-05: a day that never exists (February 31st)
+  const dates = lastDayRules(anchoredRule(rule, referenceDate))
+    .map((r) => after(RRule.parseString(r.replace(/^RRULE:/, '')), referenceDate))
+    .filter((d): d is string => !!d);
+  return dates.sort()[0] ?? null;
 }
 
 /** C-05: true when a stored rule can be read (screens skip the occurrences of an invalid one). */
@@ -73,6 +129,15 @@ export function isValidRecurrenceRule(rule: string): boolean {
 
 export const OBJECTIVE_RECURRENCE_MONTHS = { quarterly: 3, yearly: 12 } as const;
 
+/** D-242: the deadline of a renewed objective: a deadline on the last day of its month stays on the last day. */
+export function renewedDeadline(
+  deadline: string,
+  recurrence: keyof typeof OBJECTIVE_RECURRENCE_MONTHS,
+): string {
+  const next = addMonths(deadline, OBJECTIVE_RECURRENCE_MONTHS[recurrence]);
+  return deadline === monthEnd(monthOf(deadline)) ? monthEnd(monthOf(next)) : next;
+}
+
 /**
  * D-65: upcoming occurrences of a recurring objective, to show the load it will bring (map of objectives).
  * Each one is what renewal (D-62) would create: the deadline shifted by the period, chained from the previous
@@ -86,7 +151,7 @@ export function upcomingObjectiveOccurrences(
   const out: { quarter: string; deadline: string }[] = [];
   let deadline = o.deadline;
   for (;;) {
-    deadline = addMonths(deadline, OBJECTIVE_RECURRENCE_MONTHS[o.recurrence]);
+    deadline = renewedDeadline(deadline, o.recurrence);
     const quarter = quarterOf(deadline);
     if (quarter > lastQuarter) return out;
     out.push({ quarter, deadline });

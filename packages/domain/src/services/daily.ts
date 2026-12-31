@@ -14,6 +14,7 @@ import { audit, type Ctx, ctxNow, tx } from '../context.ts';
 import { DomainError, NotFoundError } from '../errors.ts';
 import {
   composeDailyRecap,
+  escapeHtml,
   type FocusItem,
   isOnVacation,
   type Recap,
@@ -498,6 +499,22 @@ export async function notifyReportReady(
   }
   if (tg) await sendTelegramHtml(tg.token, tg.chatId, html);
   return 'done';
+}
+
+/** D-252: the scheduled jobs no longer run: said in the app and on every channel set up, whatever the choices. */
+export async function notifyWorkerStopped(ctx: Ctx, env: Env, lastSeen: string, pushSender?: PushSender) {
+  const html = [
+    '<b>⚠️ Tâches planifiées arrêtées</b>',
+    `Le worker de Mémento ne répond plus depuis le ${escapeHtml(lastSeen)}.`,
+    'Sans lui : ni plan du lundi, ni rapports, ni bilan du soir, ni sauvegarde de la nuit.',
+    'À faire : relancer le conteneur du worker. Ce qui manque sera rattrapé.',
+  ].join('\n');
+  const msg = htmlToPush(html, '');
+  const id = recordNotification(ctx, { kind: 'job', title: msg.title, html });
+  if (hasPushDevices(ctx)) await sendPush(ctx, { ...msg, url: `/notifications/${id}` }, pushSender);
+  const token = telegramToken(ctx, env);
+  const chatId = getSettings(ctx)['notify.telegram_chat_id'];
+  if (token && chatId) await sendTelegramHtml(token, chatId, html);
 }
 
 // ---------- Holidays (D-78) ----------

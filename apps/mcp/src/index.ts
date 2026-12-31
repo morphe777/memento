@@ -405,6 +405,12 @@ export function buildServer(call: Call, canWrite = true) {
     ({ id, today }) => call('PUT', p`/tasks/${id}/today`, { today }),
   );
   tool(
+    'postpone_task',
+    'Passe une tâche de « Semaine » de la semaine en cours à la semaine prochaine (D-251), en un geste. Seulement une tâche à faire de « Semaine » (sinon NOT_IN_WEEK). Compte comme un report (postponeCount + 1), comme le lundi.',
+    { id: S.uuid },
+    ({ id }) => call('POST', p`/tasks/${id}/next-week`),
+  );
+  tool(
     'duplicate_objective',
     'Duplique un objectif (D-109) : mêmes champs, mesure remise à 0, même trimestre ; avec ses projets (hors abandonnés) et l’ordre de leur chemin, sauf withProjects: false.',
     { id: S.uuid, ...S.objectiveDuplicateBody.shape },

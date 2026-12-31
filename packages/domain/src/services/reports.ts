@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, inArray, lt, or, schema } from '@memento/db';
+import { and, asc, desc, eq, gte, inArray, isNull, lt, notInArray, or, schema } from '@memento/db';
 // Frozen reports (WF-08). The payload holds every displayed value; it is never recomputed.
 import { audit, type Ctx, ctxNow, ctxNowIso, newId, tx } from '../context.ts';
 import { assertFound, DomainError } from '../errors.ts';
@@ -68,8 +68,26 @@ const domainView = (d: { name: string; colorLight: string; colorDark: string } |
     ? { name: d.name, colorLight: d.colorLight, colorDark: d.colorDark }
     : { name: 'Inbox', colorLight: INBOX_COLORS.light, colorDark: INBOX_COLORS.dark };
 
+/** D-246: when each objective closed (achieved, partial, failed) from `from` on was closed, by the journal (RB-15). */
+function objectiveClosings(ctx: Ctx, from: string): Map<string, string> {
+  const lines = ctx.db
+    .select({ id: auditLog.entityId, at: auditLog.at, diff: auditLog.diff })
+    .from(auditLog)
+    .where(and(eq(auditLog.entityType, 'objective'), gte(auditLog.at, parisDayStartIso(from))))
+    .orderBy(asc(auditLog.at))
+    .all();
+  const out = new Map<string, string>();
+  for (const l of lines) {
+    const change = (l.diff as Record<string, [unknown, unknown]> | null)?.status;
+    if (change?.[0] === 'active' && ['achieved', 'partial', 'failed'].includes(String(change[1])))
+      out.set(l.id, l.at);
+  }
+  return out;
+}
+
 /** Done tasks in [from, to) enriched for indicators. */
 function doneTasksBetween(ctx: Ctx, from: string, to: string, bonusIds: Set<string> = new Set()) {
+  const closedAt = objectiveClosings(ctx, from);
   const rows = ctx.db
     .select()
     .from(task)
@@ -98,7 +116,12 @@ function doneTasksBetween(ctx: Ctx, from: string, to: string, bonusIds: Set<stri
       measured: t.actualMin !== null,
       isExperience: t.isExperience,
       isBonus: bonusIds.has(t.id),
-      bucket: !t.projectId ? 'inbox' : o && o.status === 'active' ? 'objective' : 'none',
+      // D-246: an objective closed since then was still active when the task was done.
+      bucket: !t.projectId
+        ? 'inbox'
+        : o && (o.status === 'active' || (closedAt.get(o.id) ?? '') >= t.doneAt!)
+          ? 'objective'
+          : 'none',
       domainIds: p ? p.domainIds : t.domainId ? [t.domainId] : [],
       projectId: t.projectId,
     };
@@ -242,11 +265,18 @@ export function buildWeekPayload(ctx: Ctx, isoWeek: string) {
     focus,
   });
 
-  // R-07 avoidance: tasks still todo with postpone_count ≥ 3.
+  // R-07 avoidance: tasks still todo with postpone_count ≥ 3. D-248: not those of a finished or abandoned project.
   const avoided = ctx.db
-    .select()
+    .select({ title: task.title, postponeCount: task.postponeCount })
     .from(task)
-    .where(and(eq(task.status, 'todo'), gte(task.postponeCount, 3)))
+    .leftJoin(project, eq(project.id, task.projectId))
+    .where(
+      and(
+        eq(task.status, 'todo'),
+        gte(task.postponeCount, 3),
+        or(isNull(task.projectId), notInArray(project.status, ['done', 'abandoned'])),
+      ),
+    )
     .all();
 
   // R-06: month projects at the end of the week.
@@ -496,7 +526,7 @@ function buildQuarterPayload(ctx: Ctx, quarter: string) {
     .sort((a, b) => b.minutes - a.minutes)
     .map((h) => h.name);
   return {
-    period: { quarter, label: `${quarter.slice(5)} ${quarter.slice(0, 4)}`, from, to: quarterEnd(quarter) },
+    period: { quarter, label: `T${quarter.slice(-1)} ${quarter.slice(0, 4)}`, from, to: quarterEnd(quarter) },
     navigation: { previous: shiftQuarter(quarter, -1), next: shiftQuarter(quarter, 1) },
     objectives: {
       achieved: count(['achieved']),

@@ -6,7 +6,15 @@ import { Link, useBlocker } from '@tanstack/react-router';
 import { type ReactNode, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { DomainFilter, ErrorBox, InfoTip, Loading, PageHeader, Panel } from '../components/ui.tsx';
 import { ApiError, get, post } from '../lib/api.ts';
-import { CLOSED_STYLE, fmtDate, fmtMin, fmtMonthName, isClosed, STATUS_LABEL } from '../lib/format.ts';
+import {
+  CLOSED_STYLE,
+  fmtDate,
+  fmtMin,
+  fmtMonthName,
+  isClosed,
+  quarterLabel,
+  STATUS_LABEL,
+} from '../lib/format.ts';
 import { toast, useDomainLookup, useIsPhone, useMe } from '../lib/hooks.ts';
 import {
   type Box,
@@ -31,7 +39,6 @@ import {
   placeBefore,
   placeFree,
   placeInObjective,
-  quarterLabel,
   rebase,
   unlink,
   withGhosts,
@@ -1222,7 +1229,7 @@ function PlanEditor({
                           >
                             {readOnly || upcoming ? '' : '⋮⋮ '}
                             {upcoming ? 'À venir · ' : o.recurring ? '↻ ' : ''}
-                            {quarterLabel(o.quarter)} · deadline {fmtDate(o.deadline)}
+                            {quarterLabel(o.quarter)} · échéance {fmtDate(o.deadline)}
                           </span>
                           {o.smart && (
                             <span style={{ marginLeft: 'auto', whiteSpace: 'nowrap' }}>{o.smart}</span>

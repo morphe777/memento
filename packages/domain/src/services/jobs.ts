@@ -10,6 +10,7 @@ import { escapeHtml, isOnVacation } from '../rules/daily.ts';
 import { reportFreezableFrom } from '../rules/reports.ts';
 import { getSettings } from '../settings.ts';
 import {
+  frShort,
   isoDay,
   isoWeekOf,
   monthOf,
@@ -20,14 +21,20 @@ import {
   shiftQuarter,
   shiftWeek,
 } from '../time.ts';
-import { getDailyFacts, noticeChannels, notifyReportReady, sendDailyRecap } from './daily.ts';
+import {
+  getDailyFacts,
+  noticeChannels,
+  notifyReportReady,
+  notifyWorkerStopped,
+  sendDailyRecap,
+} from './daily.ts';
 import { recordNotification } from './notifications.ts';
 import { closeWeek, proposeWeek } from './planning.ts';
 import { rollMonth } from './projects.ts';
 import type { PushSender } from './push.ts';
 import { closeRecurringObjectives } from './recurrence.ts';
 import { generateReport } from './reports.ts';
-import { refreshWeekFocus } from './week-focus.ts';
+import { getWeekFocusBoard, refreshWeekFocus } from './week-focus.ts';
 
 const JOB_LABELS: Record<string, string> = {
   month: 'Bascule des projets du mois',
@@ -127,6 +134,37 @@ export async function runBackupJob(ctx: Ctx, dir: string): Promise<'done' | 'ski
   }
 }
 
+/** D-252: after this long without a sign of the worker, it is said to be stopped. */
+export const WORKER_SILENCE_MIN = 15;
+
+/** D-252: the worker's sign of life, at the start of every tick (a stuck tick gives none). */
+export function workerHeartbeat(ctx: Ctx) {
+  saveRun(ctx, 'heartbeat', 'worker', true, null);
+}
+
+/**
+ * D-252: run by the API (a stopped worker cannot tell it is stopped). No sign of life for WORKER_SILENCE_MIN: one
+ * notice per stop, in the app and on every channel set up, holidays included. `since`: when the API started, so that
+ * the worker has time to come back after a restart of both. An install where it never ran (development, demo) has
+ * nothing to miss: no notice.
+ */
+export async function checkWorker(
+  ctx: Ctx,
+  env: Record<string, string | undefined>,
+  since: Date,
+  pushSender?: PushSender,
+): Promise<'ok' | 'told' | 'known'> {
+  const seen = lastRun(ctx, 'heartbeat', 'worker')?.ranAt;
+  if (!seen) return 'ok';
+  const from = Math.max(Date.parse(seen), since.getTime());
+  if (ctxNow(ctx).getTime() - from < WORKER_SILENCE_MIN * 60_000) return 'ok';
+  if (lastRun(ctx, 'worker_stopped', seen)) return 'known';
+  saveRun(ctx, 'worker_stopped', seen, true, null);
+  const at = parisClock(new Date(seen));
+  await notifyWorkerStopped(ctx, env, `${frShort(at.date)} à ${at.time}`, pushSender);
+  return 'told';
+}
+
 /** Runs every job that is due at `now` (Europe/Paris) and not yet run for its period. */
 export function runDueJobs(ctx: Ctx): Record<string, string> {
   const s = getSettings(ctx);
@@ -199,6 +237,12 @@ export async function runWeekFocusJob(
   try {
     const s = getSettings(ctx);
     const key = getAiKey(ctx, s['ai.provider']);
+    // D-245: a cap written by hand is kept as long as the focus is the one it was written for.
+    const cap = getWeekFocusBoard(ctx, week).cap;
+    if (cap?.source === 'me' && !cap.outdated) {
+      saveRun(ctx, 'week_focus', week, true, null);
+      return 'skipped';
+    }
     // AI not configured: the plain aims.
     const ai = llm !== undefined ? llm : aiStatus(s, env, key).configured ? makeLlm(s, env, key) : null;
     await refreshWeekFocus(ctx, week, ai);

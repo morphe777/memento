@@ -7,7 +7,6 @@ import { type Ctx, ctxNow } from '../context.ts';
 import { DomainError } from '../errors.ts';
 import { getMonthPlanningPage } from '../services/month.ts';
 import { getPlanningPage } from '../services/planning.ts';
-import { getQuarterPlanningPage } from '../services/quarter.ts';
 import { listDomains } from '../services/referential.ts';
 import { getReport, listReports } from '../services/reports.ts';
 import { getSettings } from '../settings.ts';
@@ -15,7 +14,7 @@ import { parisDate } from '../time.ts';
 import { DATA_RULE, dataBlock } from './prompts.ts';
 import type { Llm } from './providers.ts';
 
-export type AiScope = 'week' | 'month' | 'quarter';
+export type AiScope = 'week' | 'month';
 
 export interface AiChange {
   action: 'keep' | 'add' | 'remove';
@@ -46,14 +45,12 @@ const OUTPUT = {
     items: z.array(reasoned.extend({ kind: z.enum(['week', 'bonus']) })),
   }),
   month: z.object({ summary: z.string(), projects: z.array(reasoned) }),
-  quarter: z.object({ summary: z.string(), objectives: z.array(reasoned) }),
 };
 
 // Fixed part, always appended: the format the parser expects (D-58, not editable).
 const FORMAT = {
   week: '{"summary": string, "items": [{"id": taskId, "kind": "week"|"bonus", "reason": string}]}',
   month: '{"summary": string, "projects": [{"id": projectId, "reason": string}]}',
-  quarter: '{"summary": string, "objectives": [{"id": objectiveId, "reason": string}]}',
 };
 const FORMAT_RULE =
   'Réponds uniquement par un objet JSON conforme au schéma demandé, sans texte autour. Utilise uniquement les identifiants (id) présents dans les données.';
@@ -158,22 +155,6 @@ function monthData(ctx: Ctx, month: string) {
   return { page, data };
 }
 
-function quarterData(ctx: Ctx, quarter: string) {
-  const page = getQuarterPlanningPage(ctx, quarter);
-  const s = getSettings(ctx);
-  const data = {
-    ...common(ctx),
-    quarter,
-    budget: page.budget,
-    maxObjectives: s['quarter.max_objectives'],
-    chosen: page.chosen,
-    candidates: page.candidates,
-    metaObjectives: page.metas,
-    alerts: page.alerts.filter((a) => a.level !== 'ok').map((a) => a.text),
-  };
-  return { page, data };
-}
-
 /** Lenient JSON extraction: some providers wrap the object in prose or a ``` block. */
 export function parseJsonObject(text: string): unknown {
   const start = text.indexOf('{');
@@ -232,7 +213,7 @@ export async function proposeWithAi(ctx: Ctx, scope: AiScope, period: string, ll
           ...base,
           action: t.selection ? 'keep' : 'add',
           kind: 'week',
-          reason: 'Deadline cette semaine (ajoutée par Mémento).',
+          reason: 'Échéance cette semaine (ajoutée par Mémento).',
         });
       } else if (t.selection) {
         changes.push({ ...base, action: 'remove', kind: t.selection, reason: "Non retenue par l'IA." });
@@ -240,56 +221,36 @@ export async function proposeWithAi(ctx: Ctx, scope: AiScope, period: string, ll
     }
     return { scope, period, summary: out.summary, model, changes };
   }
-  if (scope === 'month') {
-    const { page, data } = monthData(ctx, period);
-    const { out, model } = await ask(ctx, llm, 'month', data);
-    const picked = byId(out.projects);
-    const chosenIds = new Set(page.chosen.map((p: { id: string }) => p.id));
-    const changes: AiChange[] = [];
-    for (const p of [...page.chosen, ...page.candidates] as {
-      id: string;
-      title: string;
-      gaps?: string[];
-      remainingMin?: number;
-      running: boolean;
-      extended: boolean;
-    }[]) {
-      const pick = picked.get(p.id);
-      const base = {
-        id: p.id,
-        title: p.title,
-        durationMin: p.remainingMin ?? null,
-        ...(p.running || p.extended ? { extend: true as const } : {}),
-      };
-      if (pick)
-        changes.push({
-          ...base,
-          action: chosenIds.has(p.id) ? 'keep' : 'add',
-          reason: pick.reason,
-          ...(p.gaps?.length && !chosenIds.has(p.id)
-            ? { warning: `Projet incomplet : ${p.gaps.join(', ')}.` }
-            : {}),
-        });
-      else if (chosenIds.has(p.id))
-        changes.push({ ...base, action: 'remove', reason: "Non retenu par l'IA." });
-    }
-    return { scope, period, summary: out.summary, model, changes };
-  }
-  const { page, data } = quarterData(ctx, period);
-  const { out, model } = await ask(ctx, llm, 'quarter', data);
-  const picked = byId(out.objectives);
-  const chosenIds = new Set(page.chosen.map((o) => o.id));
+  const { page, data } = monthData(ctx, period);
+  const { out, model } = await ask(ctx, llm, 'month', data);
+  const picked = byId(out.projects);
+  const chosenIds = new Set(page.chosen.map((p: { id: string }) => p.id));
   const changes: AiChange[] = [];
-  for (const o of [...page.chosen, ...page.candidates]) {
-    const pick = picked.get(o.id);
-    const base = { id: o.id, title: o.title, durationMin: o.remainingMin };
-    if (pick) changes.push({ ...base, action: chosenIds.has(o.id) ? 'keep' : 'add', reason: pick.reason });
-    else if (chosenIds.has(o.id))
+  for (const p of [...page.chosen, ...page.candidates] as {
+    id: string;
+    title: string;
+    gaps?: string[];
+    remainingMin?: number;
+    running: boolean;
+    extended: boolean;
+  }[]) {
+    const pick = picked.get(p.id);
+    const base = {
+      id: p.id,
+      title: p.title,
+      durationMin: p.remainingMin ?? null,
+      ...(p.running || p.extended ? { extend: true as const } : {}),
+    };
+    if (pick)
       changes.push({
         ...base,
-        action: 'remove',
-        reason: `Non retenu par l'IA : reporté à ${page.navigation.next}.`,
+        action: chosenIds.has(p.id) ? 'keep' : 'add',
+        reason: pick.reason,
+        ...(p.gaps?.length && !chosenIds.has(p.id)
+          ? { warning: `Projet incomplet : ${p.gaps.join(', ')}.` }
+          : {}),
       });
+    else if (chosenIds.has(p.id)) changes.push({ ...base, action: 'remove', reason: "Non retenu par l'IA." });
   }
   return { scope, period, summary: out.summary, model, changes };
 }

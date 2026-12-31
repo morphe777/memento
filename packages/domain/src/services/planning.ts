@@ -411,8 +411,19 @@ export function planTasks(ctx: Ctx, isoWeek: string, ids: string[], kind: Select
  * deadline is past), the plan being created if needed. Left as it is: a task already in a plan of this week or a
  * week ahead, an envie (D-178), a task that cannot be chosen (project neither ready nor of the month, waiting for
  * the previous task: the « à deadline hors de la semaine » alert stays).
+ * D-259: when that deadline is today, the task in « Semaine » is also chosen for today (« Aujourd'hui », D-220).
  */
 export function planOnDeadline(ctx: Ctx, taskId: string) {
+  planInDeadlineWeek(ctx, taskId);
+  const today = parisDate(ctxNow(ctx));
+  const t = ctx.db.select().from(task).where(eq(task.id, taskId)).get();
+  if (t?.status !== 'todo' || t.dueDate !== today) return;
+  const plan = getPlanRow(ctx, isoWeekOf(today));
+  if (!plan || !planItems(ctx, plan.id).some((i) => i.taskId === taskId && i.kind === 'week')) return;
+  ctx.db.update(task).set({ todayOn: today }).where(eq(task.id, taskId)).run();
+}
+
+function planInDeadlineWeek(ctx: Ctx, taskId: string) {
   const t = ctx.db.select().from(task).where(eq(task.id, taskId)).get();
   if (t?.status !== 'todo' || !t.dueDate || (t.isExperience && !t.projectId)) return;
   const today = parisDate(ctxNow(ctx));
@@ -581,18 +592,12 @@ export function getExecution(ctx: Ctx, isoWeek: string) {
   const s = getSettings(ctx);
   const plan = getPlanRow(ctx, isoWeek);
   const items = plan ? planItems(ctx, plan.id) : [];
-  const taskRows = items.length
-    ? ctx.db
-        .select()
-        .from(task)
-        .where(
-          inArray(
-            task.id,
-            items.map((i) => i.taskId),
-          ),
-        )
-        .all()
-    : [];
+  // F2 / M-10 (D-137): « Fait » is what was done in this week; a task done in another week is listed there.
+  const done = weekDone(ctx, isoWeek);
+  // D-247: done this week but in no line of its plan (planned the week before, checked before the Monday close).
+  const outOfPlan = done.taskIds.filter((id) => !items.some((i) => i.taskId === id));
+  const ids = [...items.map((i) => i.taskId), ...outOfPlan];
+  const taskRows = ids.length ? ctx.db.select().from(task).where(inArray(task.id, ids)).all() : [];
   const projectIds = [...new Set(taskRows.map((t) => t.projectId).filter((x): x is string => !!x))];
   const projects = serializeProjects(
     ctx,
@@ -603,7 +608,11 @@ export function getExecution(ctx: Ctx, isoWeek: string) {
   const today = parisDate(ctxNow(ctx));
   const isCurrent = isoWeek === currentWeek(ctxNow(ctx));
 
-  const rows = items
+  const lines = [
+    ...items,
+    ...outOfPlan.map((taskId) => ({ taskId, kind: 'week' as const, why: null, position: items.length + 1 })),
+  ];
+  const rows = lines
     .map((i) => {
       const t = taskRows.find((x) => x.id === i.taskId);
       if (!t || t.status === 'cancelled') return null;
@@ -632,14 +641,12 @@ export function getExecution(ctx: Ctx, isoWeek: string) {
       };
     })
     .filter((r): r is NonNullable<typeof r> => !!r);
-  // F2 / M-10 (D-137): « Fait » is what was done in this week; a task done in another week is listed there.
-  const done = weekDone(ctx, isoWeek);
   const doneHere = new Set(done.taskIds);
   const listed = rows.filter((r) => (r.kind === 'week' && !r.done) || doneHere.has(r.taskId));
   const tasks = [...listed.filter((r) => !r.done), ...listed.filter((r) => r.done)];
   const bonusOpen = rows.filter((r) => r.kind === 'bonus' && !r.done);
 
-  const weekRows = rows.filter((r) => r.kind === 'week');
+  const weekRows = rows.filter((r) => r.kind === 'week' && !outOfPlan.includes(r.taskId));
   const plannedMin = budgetMinutes(
     weekRows
       .filter((r) => !r.done)

@@ -1,4 +1,4 @@
-// D-58 / V-17: « Proposer avec l'IA » on the week, month and quarter tabs of Planifier. The AI proposal is
+// D-58 / V-17: « Proposer avec l'IA » on the week and month tabs of Planifier. The AI proposal is
 // shown for review (one reason per change, each change can be unchecked), then applied through the usual
 // planning endpoints: same rules, same journal, nothing applied without the « Appliquer » click.
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -10,7 +10,7 @@ import { toast, useDomainLookup } from '../lib/hooks.ts';
 import type { AiStatus } from '../lib/types.ts';
 import { AiDots, Panel } from './ui.tsx';
 
-type Scope = 'week' | 'month' | 'quarter';
+type Scope = 'week' | 'month';
 interface Change {
   action: 'keep' | 'add' | 'remove';
   id: string;
@@ -33,7 +33,6 @@ interface Proposal {
 const ACTION_LABEL: Record<Scope, Record<Change['action'], string>> = {
   week: { keep: 'Gardée', add: 'Ajoutée', remove: 'Retirée' },
   month: { keep: 'Gardé', add: 'Projet du mois', remove: 'Retiré du mois' },
-  quarter: { keep: 'Gardé', add: 'Ce trimestre', remove: 'Reporté' },
 };
 const ACTION_COLOR: Record<Change['action'], string> = {
   keep: 'var(--text-muted)',
@@ -59,15 +58,12 @@ export function AiProposeButton({
   scope,
   period,
   weekItems,
-  postponeTo,
   disabled,
 }: {
   scope: Scope;
   period: string;
   /** Week: the current selection, the base the proposal is applied on. */
   weekItems?: { taskId: string; kind: 'week' | 'bonus' }[];
-  /** Quarter: where a non-kept objective goes. */
-  postponeTo?: string;
   disabled?: boolean;
 }) {
   const status = useQuery({ queryKey: ['ai-status'], queryFn: () => get<AiStatus>('/ai/status') });
@@ -105,12 +101,7 @@ export function AiProposeButton({
         {busy ? "L'IA réfléchit…" : "Proposer avec l'IA"}
       </button>
       {proposal && (
-        <ProposalPanel
-          proposal={proposal}
-          weekItems={weekItems ?? []}
-          postponeTo={postponeTo}
-          onClose={() => setProposal(null)}
-        />
+        <ProposalPanel proposal={proposal} weekItems={weekItems ?? []} onClose={() => setProposal(null)} />
       )}
     </>
   );
@@ -119,12 +110,10 @@ export function AiProposeButton({
 function ProposalPanel({
   proposal,
   weekItems,
-  postponeTo,
   onClose,
 }: {
   proposal: Proposal;
   weekItems: { taskId: string; kind: 'week' | 'bonus' }[];
-  postponeTo?: string;
   onClose: () => void;
 }) {
   const qc = useQueryClient();
@@ -160,18 +149,13 @@ function ProposalPanel({
           items: [...items].map(([taskId, kind]) => ({ taskId, kind })),
         });
       } else {
-        // Removals first: they free room under the month / quarter limits.
+        // Removals first: they free room under the month limit.
         for (const c of [...chosen].sort(
           (a, b) => (a.action === 'remove' ? -1 : 0) - (b.action === 'remove' ? -1 : 0),
         )) {
           try {
             if (c.extend) await post(`/projects/${c.id}/extend`, { on: c.action === 'add' });
-            else if (scope === 'month')
-              await post(`/projects/${c.id}/month`, { month: c.action === 'add' ? period : null });
-            else
-              await post(`/objectives/${c.id}/quarter`, {
-                quarter: c.action === 'add' ? period : postponeTo,
-              });
+            else await post(`/projects/${c.id}/month`, { month: c.action === 'add' ? period : null });
           } catch (e) {
             errors.push(`${c.title} : ${e instanceof ApiError ? e.message : 'erreur'}`);
           }

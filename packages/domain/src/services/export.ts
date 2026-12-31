@@ -2,12 +2,14 @@
 // Secrets are never exported: password hashes, sessions, API token hashes and AI keys (D-66) are left out.
 import { chmodSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { copyDb, ne, schema, sql } from '@memento/db';
+import { and, copyDb, eq, ne, schema, sql } from '@memento/db';
 import { keepAiServer, SECRET_SETTING_PREFIX } from '../ai/providers.ts';
 import { audit, type Ctx, ctxNow, tx } from '../context.ts';
 import { DomainError } from '../errors.ts';
 import { getSettings, settingsSchema } from '../settings.ts';
+import { monthOf, parisDate } from '../time.ts';
 import { findInvalidData } from './integrity.ts';
+import { rollMonth } from './projects.ts';
 
 export const EXPORT_VERSION = 1;
 
@@ -166,7 +168,19 @@ function writeImport(ctx: Ctx, d: ExportFile) {
  */
 export function importData(ctx: Ctx, data: unknown) {
   const d = readExport(data);
-  return tx(ctx, () => writeImport(ctx, d));
+  return tx(ctx, () => {
+    const res = writeImport(ctx, d);
+    // D-244: the file may come from an earlier month: its projects take the current month right away. Not rolled yet
+    // this month (the 1st, before the reports time): the job does it at its time, as usual.
+    const month = monthOf(parisDate(ctxNow(ctx)));
+    const rolled = ctx.db
+      .select({ ok: schema.jobRun.ok })
+      .from(schema.jobRun)
+      .where(and(eq(schema.jobRun.job, 'month'), eq(schema.jobRun.periodKey, month)))
+      .get();
+    if (rolled?.ok) rollMonth(ctx, month);
+    return res;
+  });
 }
 
 const ROLLBACK = Symbol('rollback');

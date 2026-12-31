@@ -2,12 +2,21 @@
 // the position it read before), the server makes three WebP files without any metadata (CE-20 to CE-22):
 // full 2 560 px (quality 82), medium 1 280 px (grid), thumb 480 px (lists, map, iPhone). The database keeps the
 // date and the position; the files live in the photos folder (backed up with the data folder), named by photo id.
-import { existsSync, mkdirSync, readdirSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  renameSync,
+  statSync,
+  unlinkSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { schema } from '@memento/db';
 import exifr from 'exifr';
 import sharp from 'sharp';
-import type { Ctx } from '../context.ts';
+import { type Ctx, ctxNow } from '../context.ts';
 import { DomainError } from '../errors.ts';
 import type { PhotoMeta } from '../schemas-souvenirs.ts';
 import { parisInstant } from '../time.ts';
@@ -131,12 +140,39 @@ export function removePhotoFiles(dir: string, ids: string[]) {
 }
 
 /**
- * Files whose photo is gone (D-171: the old « wishes » pictures too), older than an hour (an upload writes its files just before its row):
- * removed. Run at API start, after deletions that go through tasks or projects.
+ * D-243: the trash of the photos folder. A file without a photo waits there TRASH_DAYS days before it is erased: a
+ * start without the right database (failed restore, database moved) never loses the photos.
  */
-export function sweepPhotoFiles(ctx: Ctx, olderThanMs = 3_600_000): number {
+export const PHOTO_TRASH = 'trash';
+export const PHOTO_TRASH_DAYS = 30;
+
+function trashFile(dir: string, file: string, name: string, now: Date) {
+  mkdirSync(join(dir, PHOTO_TRASH), { recursive: true });
+  const to = join(dir, PHOTO_TRASH, name);
+  renameSync(file, to);
+  utimesSync(to, now, now); // the 30 days start now
+}
+
+/** D-243: deleted photos: their files go to the trash. */
+export function trashPhotoFiles(ctx: Ctx, ids: string[]) {
   const dir = ctx.photosDir;
-  if (!dir || !existsSync(dir)) return 0;
+  if (!dir) return;
+  for (const id of ids)
+    for (const size of Object.keys(PHOTO_SIZES) as PhotoSize[]) {
+      const f = photoFile(dir, id, size);
+      if (existsSync(f)) trashFile(dir, f, `${id}-${size}.webp`, ctxNow(ctx));
+    }
+}
+
+/**
+ * Files whose photo is gone (D-171: the old « wishes » pictures too), older than an hour (an upload writes its files
+ * just before its row): moved to the trash (D-243). The other way round, a trashed file whose photo is known again
+ * (the right database is back) returns to its place; after 30 days the rest is erased. Run at API start, then daily.
+ */
+export function sweepPhotoFiles(ctx: Ctx, olderThanMs = 3_600_000) {
+  const dir = ctx.photosDir;
+  const out = { trashed: 0, restored: 0, erased: 0 };
+  if (!dir || !existsSync(dir)) return out;
   const photos = new Set(
     ctx.db
       .select({ id: schema.photo.id })
@@ -144,20 +180,34 @@ export function sweepPhotoFiles(ctx: Ctx, olderThanMs = 3_600_000): number {
       .all()
       .map((p) => p.id),
   );
-  const limit = Date.now() - olderThanMs;
-  let removed = 0;
+  const now = ctxNow(ctx);
+  const idOf = (f: string) => f.replace(/(-(full|medium|thumb))?\.webp$/, '');
+  const trash = join(dir, PHOTO_TRASH);
+  for (const f of existsSync(trash) ? readdirSync(trash) : []) {
+    const file = join(trash, f);
+    const id = idOf(f);
+    if (photos.has(id)) {
+      mkdirSync(join(dir, id.slice(0, 2)), { recursive: true });
+      renameSync(file, join(dir, id.slice(0, 2), f));
+      out.restored++;
+    } else if (statSync(file).mtimeMs < now.getTime() - PHOTO_TRASH_DAYS * 86_400_000) {
+      unlinkSync(file);
+      out.erased++;
+    }
+  }
+  const limit = now.getTime() - olderThanMs;
   for (const sub of readdirSync(dir)) {
+    if (sub === PHOTO_TRASH) continue;
     const folder = join(dir, sub);
     if (!statSync(folder).isDirectory()) continue;
     for (const f of readdirSync(folder)) {
-      const id = f.replace(/(-(full|medium|thumb))?\.webp$/, '');
-      const known = sub !== 'wishes' && photos.has(id);
+      const known = sub !== 'wishes' && photos.has(idOf(f));
       const file = join(folder, f);
       if (!known && statSync(file).mtimeMs < limit) {
-        unlinkSync(file);
-        removed++;
+        trashFile(dir, file, f, now);
+        out.trashed++;
       }
     }
   }
-  return removed;
+  return out;
 }

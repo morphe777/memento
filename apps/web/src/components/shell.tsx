@@ -9,7 +9,16 @@ import {
   useRouter,
   useRouterState,
 } from '@tanstack/react-router';
-import { createContext, Fragment, type ReactNode, useContext, useEffect, useRef, useState } from 'react';
+import {
+  createContext,
+  Fragment,
+  type ReactNode,
+  Suspense,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import { get, post } from '../lib/api.ts';
 import {
   closeToast,
@@ -23,13 +32,17 @@ import {
   useSettings,
   useToasts,
 } from '../lib/hooks.ts';
+import { lazyPart } from '../lib/lazy.ts';
 import type { Project, SearchResult } from '../lib/types.ts';
 import { NewDot, NotifyBell, useNotifications } from '../pages/notifications.tsx';
 import { CaptureSheet, PlusIcon } from './capture.tsx';
 import { ContextMenuHost } from './context-menu.tsx';
 import { FinishPrompt } from './finish.tsx';
 import { openTask, TaskPeekHost } from './tasks.tsx';
-import { DomainDot, ErrorBox, Panel } from './ui.tsx';
+import { DomainDot, ErrorBox, Loading, Panel } from './ui.tsx';
+
+/** D-258: loaded on demand, the CHANGELOG is only read there. */
+const Changelog = lazyPart(() => import('./changelog.tsx').then((m) => ({ default: m.Changelog })));
 
 interface NavItem {
   to: string;
@@ -751,11 +764,25 @@ function AppVersion() {
     queryFn: () => get<{ version: string }>('/health'),
     staleTime: Number.POSITIVE_INFINITY,
   });
+  const [open, setOpen] = useState(false); // D-258
   if (!health.data) return null;
   return (
-    <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-      Mémento v{health.data.version}
-    </span>
+    <>
+      <button
+        type="button"
+        className="link-btn text-[11px] self-start text-left"
+        style={{ color: 'var(--text-muted)' }}
+        aria-label={`Mémento v${health.data.version}, voir les nouveautés`}
+        onClick={() => setOpen(true)}
+      >
+        Mémento v{health.data.version}
+      </button>
+      <Panel open={open} onClose={() => setOpen(false)} title="Nouveautés">
+        <Suspense fallback={<Loading />}>
+          <Changelog />
+        </Suspense>
+      </Panel>
+    </>
   );
 }
 
@@ -1171,6 +1198,10 @@ function SearchPalette({ open, onClose }: { open: boolean; onClose: () => void }
                     <button
                       key={r.id}
                       type="button"
+                      // D-260: right click, like on any row. The focus stays in the field (arrows, Escape).
+                      data-ctx-task={g.key === 'task' || g.key === 'inbox' ? r.id : undefined}
+                      data-ctx-project={g.key === 'project' || g.key === 'idea' ? r.id : undefined}
+                      onMouseDown={(e) => e.preventDefault()}
                       onMouseEnter={() => setCursor(idx)}
                       onClick={() => go(flat[idx])}
                       className="w-full flex items-center gap-3 text-left border-0 px-5 text-[15px] cursor-pointer"

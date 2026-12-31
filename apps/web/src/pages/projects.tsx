@@ -14,13 +14,14 @@ import { AiDescribe, DescriptionBlock, PencilIcon } from '../components/markdown
 import { pathDefaultGroups, rememberGroups } from '../components/path.tsx';
 import { BackLink, Breadcrumb, PageError, usePageFab } from '../components/shell.tsx';
 import {
+  CARD_TOUCH,
   GroupPicker,
   QuickAdd,
   ResourceList,
   Resources,
   TaskDrawer,
   TaskList,
-  useSortSensors,
+  useCardSensors,
 } from '../components/tasks.tsx';
 import {
   ConfirmDialog,
@@ -41,7 +42,7 @@ import {
   useTableSort,
 } from '../components/ui.tsx';
 import { ApiError, changedFields, del, get, patch, post, put } from '../lib/api.ts';
-import { fmtDate, fmtMin, fmtMonthName, nextMonthKey, STATUS_LABEL } from '../lib/format.ts';
+import { fmtDate, fmtMin, fmtMonthName, nextMonthKey, quarterLabel, STATUS_LABEL } from '../lib/format.ts';
 import {
   toast,
   toastCreated,
@@ -364,7 +365,8 @@ function ProjectTable({ projects }: { projects: Project[] }) {
     status: (a, b) => (PROJECT_STATUS_ORDER[a.status] ?? 9) - (PROJECT_STATUS_ORDER[b.status] ?? 9),
     dueDate: (a, b) => (a.dueDate ?? '9999').localeCompare(b.dueDate ?? '9999'),
     progress: (a, b) =>
-      a.taskStats.doneMin / (a.taskStats.totalMin || 1) - b.taskStats.doneMin / (b.taskStats.totalMin || 1),
+      // D-254: on what the column shows: the time done, then the total.
+      a.taskStats.doneMin - b.taskStats.doneMin || a.taskStats.totalMin - b.taskStats.totalMin,
   };
   const { sorted, th } = useTableSort(projects, cmp, 'title', (a, b) => a.title.localeCompare(b.title));
   return (
@@ -423,7 +425,7 @@ const KANBAN = [
 
 /** Kanban by project status (D-19, D-42). Moving a card calls the matching API action. */
 function Kanban({ projects, showClosed }: { projects: Project[]; showClosed: boolean }) {
-  const sensors = useSortSensors();
+  const sensors = useCardSensors();
   const me = useMe();
   const [completing, setCompleting] = useState<Project | null>(null);
   const move = useAction(async ({ p, to }: { p: Project; to: string }) => {
@@ -530,7 +532,7 @@ function KanbanCard({ p }: { p: Project }) {
       style={{
         padding: '10px 12px',
         transform: transform ? `translate(${transform.x}px, ${transform.y}px)` : undefined,
-        touchAction: 'none',
+        ...CARD_TOUCH,
         zIndex: transform ? 10 : undefined,
         position: 'relative',
       }}
@@ -541,7 +543,8 @@ function KanbanCard({ p }: { p: Project }) {
           to="/projets/$id"
           params={{ id: p.id }}
           className="text-[14px] font-medium"
-          onPointerDown={(e) => e.stopPropagation()}
+          onMouseDown={(e) => e.stopPropagation()}
+          draggable={false}
         >
           {p.title}
         </Link>
@@ -1468,7 +1471,7 @@ export function ProjectEditPanel({
             <DateInput value={f.startDate} onChange={(v) => set('startDate', v)} />
           </Field>
           <Field
-            label="Fin"
+            label="Échéance"
             info={
               <>
                 <span className="tip-p">
@@ -1517,7 +1520,11 @@ export function ProjectEditPanel({
               onChange={(v) => set('objectiveId', v)}
               emptyLabel="Hors objectif"
               ariaLabel="Objectif"
-              options={(objectives.data ?? []).map((o) => ({ value: o.id, label: o.title, hint: o.quarter }))}
+              options={(objectives.data ?? []).map((o) => ({
+                value: o.id,
+                label: o.title,
+                hint: quarterLabel(o.quarter),
+              }))}
             />
           </Field>
           <Field
@@ -1832,7 +1839,7 @@ export function InboxPage({ tache }: { tache?: string }) {
       <div>
         <Breadcrumb items={[{ label: 'Inbox' }]} />
         <PageHeader
-          eyebrow="Tâches hors projet · deadlines · récurrences"
+          eyebrow="Tâches hors projet · échéances · récurrences"
           title="Inbox"
           actions={
             <label className="flex items-center gap-2 text-[14px]">
@@ -1877,8 +1884,8 @@ export function InboxPage({ tache }: { tache?: string }) {
             <span className="h2">Récurrentes plus tard · {q.data.later.length}</span>
             <InfoTip>
               <span className="tip-p">
-                Tâches récurrentes dont la deadline est à <b>plus de {q.data.horizonDays} jours</b>. Elles
-                reviennent dans la liste principale à l'approche de leur deadline.
+                Tâches récurrentes dont l’échéance est à <b>plus de {q.data.horizonDays} jours</b>. Elles
+                reviennent dans la liste principale à l'approche de leur échéance.
               </span>
               <span className="tip-p">
                 Réglable dans <u>Configuration › Général › Inbox</u>.

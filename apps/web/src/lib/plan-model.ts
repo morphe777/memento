@@ -1,6 +1,7 @@
 // Vue Plan draft (V-28) and automatic layout (V-24). The draft is a local copy of the plan; the changes sent to
 // the API (POST /plan/preview, /plan/apply) are the diff between it and the server state, so a gesture undone
 // by another gesture sends nothing. Rules (cycles, capacity, alerts) stay in the API; this file only lays out.
+import { quarterLabel } from './format.ts';
 import type { PlanGraph } from './types.ts';
 
 export type GProject = PlanGraph['projects'][number];
@@ -61,7 +62,6 @@ const quarterEndDate = (q: string) => {
   const m = Number(q.slice(-1)) * 3;
   return `${y}-${String(m).padStart(2, '0')}-${String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, '0')}`;
 };
-export const quarterLabel = (q: string) => `T${q.slice(-1)} ${q.slice(0, 4)}`;
 
 /** RB-05 as the API applies it (D-48), to show the deadline the move will give (CA-27). */
 export function deadlineInQuarter(deadline: string, quarter: string) {
@@ -433,7 +433,7 @@ export function diff(base: Draft, d: Draft): { ops: PlanOp[]; changes: string[] 
     if (o.quarter !== b.quarter) {
       ops.push({ op: 'setObjectiveQuarter', objectiveId: o.id, quarter: o.quarter });
       changes.push(
-        `« ${o.title} » : ${quarterLabel(b.quarter)} → ${quarterLabel(o.quarter)} (deadline ${o.deadline.split('-').reverse().join('/')})`,
+        `« ${o.title} » : ${quarterLabel(b.quarter)} → ${quarterLabel(o.quarter)} (échéance ${o.deadline.split('-').reverse().join('/')})`,
       );
     }
     if (o.metaObjectiveId !== b.metaObjectiveId) {

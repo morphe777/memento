@@ -299,7 +299,7 @@ describe('API — Proposer avec l’IA (D-58)', () => {
     runMigrations(db);
     seed({ db, sqlite, actor: 'me' });
     await setUserPassword(db, 'owner', PASSWORD);
-    const llm = async () => ({ text: '{"summary":"Rien à changer.","objectives":[]}', model: 'fake' });
+    const llm = async () => ({ text: '{"summary":"Rien à changer.","projects":[]}', model: 'fake' });
     const app = await buildApp({ db, sqlite, cookieSecure: false, webDist: '/nonexistent', llm });
     const login = await app.inject({
       method: 'POST',
@@ -314,7 +314,7 @@ describe('API — Proposer avec l’IA (D-58)', () => {
       method: 'POST',
       url: '/api/v1/ai/propose',
       headers: h,
-      payload: { scope: 'quarter', period: '2026-Q4' },
+      payload: { scope: 'month', period: '2026-11' },
     });
     expect(r.json()).toMatchObject({ summary: 'Rien à changer.', model: 'fake', changes: [] });
     const t = createToken(db, 'bot', 'read_write');
@@ -322,7 +322,7 @@ describe('API — Proposer avec l’IA (D-58)', () => {
       method: 'POST',
       url: '/api/v1/ai/propose',
       headers: { authorization: `Bearer ${t.token}` },
-      payload: { scope: 'quarter', period: '2026-Q4' },
+      payload: { scope: 'month', period: '2026-11' },
     });
     expect(denied.statusCode).toBe(403);
     // D-66: the key is written through the interface, never read back, refused to tokens.

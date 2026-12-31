@@ -132,7 +132,10 @@ ce qui y entre et ce qui n'y entre pas. Choisis ensuite les groupes (`GET /group
   (`NOT_IN_WEEK` sinon). Elle reprend sa place à minuit (Paris), sans report compté ; aucun effet sur le plan, le
   budget ni le focus. Lire : `today` sur chaque tâche de `GET /weeks/{semaine}/execution`, ou `get_context`
   (`week.today`). `todayOn` (jour choisi) sur une tâche : ne vaut que s'il est égal au jour même. Choix de
-  l'utilisateur : ne jamais remplir cette section sans sa demande.
+  l'utilisateur : ne jamais remplir cette section sans sa demande. Une seule entrée automatique (D-259) : une tâche
+  qui reçoit la deadline du jour même (création ou `PATCH dueDate`) et qui est dans « Semaine ».
+- **Semaine prochaine** (D-251) : `POST /tasks/{id}/next-week` (outil `postpone_task`) passe une tâche à faire de
+  « Semaine » de la semaine en cours à la suivante (`NOT_IN_WEEK` sinon). Compte comme un report (`postponeCount` + 1).
 - Dupliquer : `POST /tasks/{id}/duplicate` (D-174) : copie à faire sous l'originale, sans deadline, récurrence ni
   semaine.
 - **Âge** (D-182) : `age` sur chaque tâche (et sur les lignes de Planifier) : `null`, ou `{ level: 'stale' | 'question',
@@ -209,7 +212,7 @@ ce qui y entre et ce qui n'y entre pas. Choisis ensuite les groupes (`GET /group
     baseVersion? }` (atomique : 422 = rien n'est appliqué ; 409 `PLAN_APPLY_CONFLICT` si `baseVersion` est périmée).
     Ops : `setDependencies`, `attachProject`, `detachProject`, `setFree`, `setObjectiveQuarter`, `setObjectiveMeta`,
     `reorderObjectives`.
-- **Mois** : `GET /month-plans/{mois}` : capacité (budgets des semaines au prorata), projets du mois, backlog
+- **Mois** : `GET /month-plans/{mois}` : capacité (budgets des semaines au prorata, jours de vacances retirés), projets du mois, backlog
   classé, objectifs du trimestre couverts ou non, alertes (`MONTH_OVER`, `TOO_MANY_PROJECTS`, `OBJECTIVE_EMPTY`,
   `OFF_OBJECTIVE`, `CARRIED_OVER`). Choisir : `POST /projects/{id}/month`.
 - **Trimestre** : `GET /quarter-plans/{trimestre}` : capacité, objectifs et reste à faire de leurs chemins,
@@ -388,7 +391,7 @@ l'utilisateur). Un jeton « lecture » ne voit que les outils de lecture.
   en un appel), `update_project`, `duplicate_project`, `duplicate_objective`, `duplicate_task`, `keep_task`, `promote_idea`, `add_experience_idea`,
   `log_experience`, `set_objective_quarter`, `set_project_month`, `extend_project`, `complete_project`, `create_meta_objective`,
   `update_meta_objective`, `set_objective_meta`, `add_project_dependency`, `reorder_objectives`, `create_tasks`,
-  `set_week_focus`, `pin_week_focus`, `set_month_focus`, `pin_month_focus`, `set_focus_count`, `set_task_today`, `update_task`, `complete_task`, `reorder_tasks`, `log_done_task`, `add_inbox_task`, `propose_week_plan`,
+  `set_week_focus`, `pin_week_focus`, `set_month_focus`, `pin_month_focus`, `set_focus_count`, `set_task_today`, `postpone_task`, `update_task`, `complete_task`, `reorder_tasks`, `log_done_task`, `add_inbox_task`, `propose_week_plan`,
   `add_vacation`, `add_resource`, `update_souvenir`.
 - **Suppression ou remplacement** : `set_project_dependencies`, `remove_project_dependency`, `apply_plan_changes`,
   `set_week_plan_items`, `remove_vacation`, `delete_task`, `delete_project`, `delete_objective`, `delete_meta_objective`.

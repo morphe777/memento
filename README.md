@@ -1,221 +1,230 @@
 # Mémento
 
-Outil personnel de pilotage : objectifs, projets, charge mentale, et depuis la 1.3 les **expériences** vécues
-(souvenirs avec photos, lieux et personnes) ou à vivre (envies).
+A personal steering tool: objectives, projects, mental load and, since 1.3, lived **experiences** (souvenirs with
+photos, places and people) or experiences to live (wishes). Single user, self-hosted. The interface is in French.
 
 ## Architecture
 
-| Dossier | Rôle |
+| Folder | Role |
 | --- | --- |
-| `packages/domain` | **Toute la logique métier** (règles RB-xx, moteur du lundi, rapports, services) + schémas Zod partagés |
-| `packages/db` | Schéma Drizzle (SQLite), migrations, client |
-| `apps/api` | API REST Fastify `/api/v1` (OpenAPI : `/api/v1/openapi.json`), sert aussi le front buildé |
-| `apps/web` | Front React + Vite + TanStack Router / Query + Tailwind (aucune règle métier) |
-| `apps/worker` | Jobs planifiés, heure de Paris : proposition du lundi, rapports figés, bilan du soir, sauvegarde de la nuit ; appelle `packages/domain` directement |
-| `apps/mcp` | Serveur MCP (Streamable HTTP), chaque outil = un appel API avec le jeton de l'appelant |
+| `packages/domain` | **All the business logic** (RB-xx rules, Monday engine, reports, services) + shared Zod schemas |
+| `packages/db` | Drizzle schema (SQLite), migrations, client |
+| `apps/api` | Fastify REST API `/api/v1` (OpenAPI: `/api/v1/openapi.json`), also serves the built front end |
+| `apps/web` | React + Vite + TanStack Router / Query + Tailwind front end (no business rule) |
+| `apps/worker` | Scheduled jobs, Paris time: Monday proposal, frozen reports, evening recap, nightly backup; calls `packages/domain` directly |
+| `apps/mcp` | MCP server (Streamable HTTP), each tool = one API call with the caller's token |
 
-Ports : API + front **4500**, Vite dev 4501, MCP 4502.
+Ports: API + front end **4500**, Vite dev 4501, MCP 4502.
 
-## Prérequis
+## Requirements
 
-Node.js 24 LTS et pnpm 12 (`corepack enable` ou `npm install -g pnpm@12`).
+Node.js 24 LTS and pnpm 12 (`corepack enable` or `npm install -g pnpm@12`).
 
-## Démarrer
+## Getting started
 
 ```bash
-cp .env.example .env          # puis adapter (jamais versionné)
+cp .env.example .env          # then adapt it (never committed)
 pnpm install
-pnpm db:migrate && pnpm db:seed   # base vide : 8 domaines, groupes, réglages
-pnpm user:set-password <identifiant> # crée le compte web (pas de mot de passe par défaut)
-pnpm build                        # build du front
-pnpm start                        # API + front sur http://<hôte>:4500
-pnpm worker                       # jobs planifiés (autre terminal)
-pnpm mcp                          # serveur MCP (autre terminal)
+pnpm db:migrate && pnpm db:seed   # empty database: 8 domains, groups, settings
+pnpm user:set-password <login>    # creates the web account (no default password)
+pnpm build                        # builds the front end
+pnpm start                        # API + front end on http://<host>:4500
+pnpm worker                       # scheduled jobs (another terminal)
+pnpm mcp                          # MCP server (another terminal)
 ```
 
-Développement avec rechargement : `pnpm dev` (API en watch + Vite sur 4501, qui relaie `/api` vers 4500).
+Development with reload: `pnpm dev` (API in watch mode + Vite on 4501, which relays `/api` to 4500).
 
-### Données de démo
+### Demo data
 
-`pnpm db:demo` charge un jeu de données fictif : historique de 2 semaines, plan validé, rapports hebdo. La commande refuse de tourner si la base contient déjà des projets. Pour repartir de zéro : arrêter les services, `rm data/memento.db*`, puis `pnpm db:seed`.
+`pnpm db:demo` loads fictional data: 2 weeks of history, a validated plan, weekly reports. The command refuses to run
+if the database already holds projects. To start over: stop the services, `rm data/memento.db*`, then `pnpm db:seed`.
 
-## Accès IA (API et MCP)
+## AI access (API and MCP)
 
-Contrat lu par l'IA : [`docs/api/guide-ia.md`](docs/api/guide-ia.md) (règles, formats, recettes ; aussi servi par `GET /api/v1/guide` et l'outil MCP `get_guide`).
+The contract read by the AI: [`docs/api/guide-ia.md`](docs/api/guide-ia.md) (in French: rules, formats, recipes; also
+served by `GET /api/v1/guide` and the MCP tool `get_guide`).
 
-1. Créer un jeton : Configuration › Sécurité, ou `pnpm token:create claude read_write`. Le secret n'est affiché qu'une fois et seul son hash est stocké.
-2. API : `Authorization: Bearer mem_…`
-3. MCP : URL `http://<hôte>:4502/mcp`, même en-tête `Authorization: Bearer mem_…`. Chaque agent utilise **son** jeton, ce qui lui donne son nom dans le journal (`ai:<nom>`) et dans « À revoir ».
+1. Create a token: Configuration › Sécurité, or `pnpm token:create claude read_write`. The secret is shown only once
+   and only its hash is stored.
+2. API: `Authorization: Bearer mem_…`
+3. MCP: URL `http://<host>:4502/mcp`, same header `Authorization: Bearer mem_…`. Each agent uses **its own** token,
+   which gives it its name in the journal (`ai:<name>`) and in « À revoir ».
 
-Ce qu'un jeton peut appeler est fixé par **une seule liste**, `apps/api/src/access.ts` (D-123) ; toute autre route est
-réservée à l'interface (403 `USER_ONLY`) :
+What a token may call is set by **one single list**, `apps/api/src/access.ts` (D-123); every other route is for the
+interface only (403 `USER_ONLY`):
 
-- jeton **lecture** : les lectures de la liste, plus deux POST qui n'écrivent rien (`/plan/preview`, `/tasks/parse`) ;
-- jeton **lecture-écriture** : toute la liste, suppressions comprises (D-60 ; le contenu supprimé est journalisé) ;
-- jeton **capture** (le Raccourci de l'iPhone, D-168) : seulement l'envoi de photos, de liens et de lieux
-  (`POST /captures`, `POST /captures/test`, `POST /souvenirs/{id}/photos`) ;
-- **jamais pour un jeton** : les réglages (même en lecture), les jetons, le compte, l'import, l'export, la purge,
-  la configuration et les assistants IA de l'interface, les notifications (Telegram, push), l'écriture sur les
-  domaines et les groupes, la génération d'un rapport et « Marquer comme revu ».
+- **read** token: the reads of the list, plus two POST routes that write nothing (`/plan/preview`, `/tasks/parse`);
+- **read-write** token: the whole list, deletions included (D-60; the deleted content is kept in the journal);
+- **capture** token (the iPhone Shortcut, D-168): only sending photos, links and places (`POST /captures`,
+  `POST /captures/test`, `POST /souvenirs/{id}/photos`);
+- **never for a token**: settings (even reading them), tokens, account, import, export, purge, the configuration and
+  the AI assistants of the interface, notifications (Telegram, push), writing domains and groups, generating a report
+  and « Marquer comme revu ».
 
-## Qualité
+## Quality
 
 ```bash
-pnpm check        # lint (Biome) + typage + tests (Vitest)
-pnpm test:dates   # la suite à d'autres dates (01/01/2027, 30/11/2026 23:30 UTC) et dans un ordre aléatoire
+pnpm check        # lint (Biome) + types + tests (Vitest)
+pnpm test:dates   # the suite on other dates (2027-01-01, 2026-11-30 23:30 UTC) and in a random order
+pnpm test:e2e     # build, then the browser scenarios (Playwright) on a throw-away database
 ```
 
-La CI GitHub (`.github/workflows/ci.yml`) bloque sur un échec de lint, de typage, de test ou de `pnpm audit` (niveau
-high), et vérifie que l'image ne contient ni données, ni outils de test. Le
-scan de l'image (Trivy) avertit sans bloquer (D-136).
+The GitHub CI (`.github/workflows/ci.yml`) blocks on a failure of lint, types, tests or `pnpm audit` (high level), and
+checks that the image holds neither data nor test tools. The image scan (Trivy) warns without blocking (D-136).
 
-## Déploiement Docker (production)
+## Docker deployment (production)
 
-Une image `morphe777/memento` (Docker Hub), trois conteneurs : `memento` (API + interface, port 4500),
-`memento-worker` (jobs planifiés) et `memento-mcp` (serveur MCP, port 4502). Données : bind du
-dossier `MEMENTO_DATA_DIR` de l'hôte (obligatoire) → `/data` (base `memento.db`, photos des souvenirs dans
-`photos/`, cache des tuiles de carte dans `cache/`).
+One image `morphe777/memento` (Docker Hub), three containers: `memento` (API + interface, port 4500),
+`memento-worker` (scheduled jobs) and `memento-mcp` (MCP server, port 4502). Data: a bind of the host folder
+`MEMENTO_DATA_DIR` (required) → `/data` (database `memento.db`, photos of the souvenirs in `photos/`, map tiles cache
+in `cache/`).
 
-### 1. Publier une version
+### 1. Publish a version
 
-1. Version dans le `package.json` racine et les sous-paquets, entrée dans `CHANGELOG.md`, commit.
-2. En local `pnpm check && pnpm test:dates && pnpm test:e2e`, puis tag : `git tag vX.Y.Z && git push origin vX.Y.Z`
-   (la CI vérifie la même chose en parallèle, D-185).
-3. Image, depuis ce commit tagué et propre (le script refuse sinon) :
+1. Version in the root `package.json` and in the sub-packages, entry in `CHANGELOG.md`, commit.
+2. Locally `pnpm check && pnpm test:dates && pnpm test:e2e`, then the tag: `git tag vX.Y.Z && git push origin vX.Y.Z`
+   (the CI checks the same things in parallel, D-185).
+3. The image, from that clean, tagged commit (the script refuses otherwise):
 
 ```bash
-./install/build-and-push.sh            # build + login + push (version lue dans package.json, + latest)
-./install/build-and-push.sh --no-push  # build local seulement
+./install/build-and-push.sh            # build + login + push (version read from package.json, + latest)
+./install/build-and-push.sh --no-push  # local build only
 ```
 
-4. Sur le serveur : `docker compose pull && docker compose up -d` (la stack utilise `morphe777/memento:latest`).
+4. On the server: `docker compose pull && docker compose up -d` (the stack uses `morphe777/memento:latest`).
 
-**Retour arrière** : mettre la version voulue dans la stack (`morphe777/memento:X.Y.Z`). Les migrations ne se défont pas : restaurer
-aussi la sauvegarde prise juste avant la mise à jour (voir Sauvegarde).
+**Rolling back**: set the wanted version in the stack (`morphe777/memento:X.Y.Z`). Migrations are not undone: also
+restore the backup taken just before the update (see Backup).
 
-### 2. Préparer le dossier de données
+### 2. Prepare the data folder
 
 ```bash
 mkdir -p /srv/memento
-sudo chown -R 1000:1000 /srv/memento   # le conteneur tourne en uid 1000 (utilisateur node)
-# Reprendre la base de dev : arrêter d'abord l'API, le worker et le MCP de dev, puis copier la base
+sudo chown -R 1000:1000 /srv/memento   # the container runs as uid 1000 (user node)
+# To take over the development database: first stop the development API, worker and MCP, then copy it
 cp data/memento.db* /srv/memento/
 ```
 
-Sans base existante, le conteneur la crée au premier démarrage (migrations + 8 domaines). Créer alors le compte :
+Without an existing database, the container creates it at its first start (migrations + 8 domains). Then create the
+account:
 
 ```bash
-docker exec -it memento node_modules/.bin/tsx apps/api/src/cli/set-password.ts <identifiant>
+docker exec -it memento node_modules/.bin/tsx apps/api/src/cli/set-password.ts <login>
 ```
 
-### 3. Lancer la stack
+### 3. Start the stack
 
-Portainer : nouvelle stack avec le contenu de `install/docker-compose.yml` et la variable `MEMENTO_DATA_DIR`. Ou en ligne de
-commande :
+Portainer: a new stack with the content of `install/docker-compose.yml` and the variable `MEMENTO_DATA_DIR`. Or on the
+command line:
 
 ```bash
 MEMENTO_DATA_DIR=/srv/memento docker compose -f install/docker-compose.yml up -d
 ```
 
-Les ports 4500 et 4502 sont publiés sur `MEMENTO_BIND_IP` (l'adresse du serveur sur le réseau local ; 127.0.0.1 par
-défaut) et doivent être libres (arrêter les services de dev sur la même machine). Le conteneur MCP n'a pas accès au
-dossier de données : il ne fait que relayer vers l'API. Derrière NGINX Proxy
-Manager en HTTPS, passer `MEMENTO_COOKIE_SECURE: "true"`. Mise à jour : nouvelle image puis « Pull and redeploy »
-(les migrations s'appliquent au démarrage) : faire d'abord une sauvegarde avec `backup-cli.ts` (voir Sauvegarde).
+Ports 4500 and 4502 are published on `MEMENTO_BIND_IP` (the server's address on the local network; 127.0.0.1 by
+default) and must be free (stop the development services on the same machine). The MCP container has no access to the
+data folder: it only relays to the API. Behind NGINX Proxy Manager with HTTPS, set `MEMENTO_COOKIE_SECURE: "true"`.
+Update: new image, then « Pull and redeploy » (migrations are applied at start): make a backup first with
+`backup-cli.ts` (see Backup).
 
-Contrôle des données, en lecture seule (aucune écriture, aucune migration) : il liste les dates impossibles et les règles
-de récurrence illisibles enregistrées avant la v1.0, à corriger à la main. Code de sortie 1 s'il en trouve.
+Data check, read-only (no write, no migration): it lists impossible dates and unreadable recurrence rules saved before
+v1.0, to be fixed by hand. Exit code 1 if it finds any.
 
 ```bash
-pnpm db:check                     # en dev (MEMENTO_DB_FILE, sinon data/memento.db)
-docker exec memento node_modules/.bin/tsx packages/domain/src/cli/check-data.ts   # en production
+pnpm db:check                     # development (MEMENTO_DB_FILE, else data/memento.db)
+docker exec memento node_modules/.bin/tsx packages/domain/src/cli/check-data.ts   # production
 ```
 
-Si le déploiement échoue avec `container memento is unhealthy` : `docker logs memento`. Le plus souvent, le dossier
-de données n'est pas accessible en écriture par l'uid 1000 (dossier créé par Docker en root) → `chown` ci-dessus.
+If the deployment fails with `container memento is unhealthy`: `docker logs memento`. Most often, the data folder is
+not writable by uid 1000 (folder created by Docker as root) → the `chown` above.
 
-Version : visible en bas du menu de l'application, dans `GET /api/v1/health`, dans le label OCI
-`org.opencontainers.image.version` de l'image et dans la variable `MEMENTO_VERSION` du conteneur.
+Version: at the bottom of the app's menu (a click opens the changelog), in `GET /api/v1/health`, in the OCI label
+`org.opencontainers.image.version` of the image and in the container's variable `MEMENTO_VERSION`.
 
-### 4. IA (« Proposer avec l'IA »)
+If the worker container stops, the API notices it after 15 minutes and says so in the app and on every notification
+channel that is set up (push, Telegram). Restart it: what was missed is caught up.
 
-Dans Configuration › IA : choisir le fournisseur (Anthropic, OpenAI, OpenRouter, Google Gemini, Ollama ou tout
-serveur compatible OpenAI), vérifier l'URL (pré-remplie), coller la clé d'API, puis « Tester et charger les
-modèles » et choisir le modèle dans la liste. La clé est gardée dans la base (une par fournisseur), jamais
-réaffichée ni exportée. Les variables `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `OPENROUTER_API_KEY`,
-`GEMINI_API_KEY` ou `MEMENTO_AI_API_KEY` restent lues si aucune clé n'est saisie. Une clé n'est
-envoyée qu'au serveur pour lequel elle a été donnée : si l'URL change, la saisir à nouveau. Ollama n'en demande pas ; en
-Docker, renseigner son URL (ex. `http://192.168.1.10:11434/v1`). Les prompts semaine / mois / trimestre se modifient dans la même page.
+### 4. AI (« Proposer avec l'IA »)
 
-### 5. Capturer depuis l'iPhone
+In Configuration › IA: choose the provider (Anthropic, OpenAI, OpenRouter, Google Gemini, Ollama or any
+OpenAI-compatible server), check the URL (pre-filled), paste the API key, then « Tester et charger les modèles » and
+pick the model in the list. The key is kept in the database (one per provider), never shown again nor exported. The
+variables `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `OPENROUTER_API_KEY`, `GEMINI_API_KEY` or `MEMENTO_AI_API_KEY` are
+still read when no key was typed. A key is only sent to the server it was given for: if the URL changes, type it again.
+Ollama needs none; in Docker, give its URL (e.g. `http://ollama.example.test:11434/v1`). The week and month prompts are edited
+on the same page.
 
-Dans l'app (ajoutée à l'écran d'accueil via Safari › Partager › « Sur l'écran d'accueil ») : bouton rond **+**
-en bas à droite, sur toutes les pages (titre, durée 15 min par défaut, domaine facultatif). Sur PC / iPad :
-« Capturer dans l'Inbox » dans le menu. L'adresse `…/semaine?capturer=1` ouvre directement la fenêtre de capture.
+### 5. Capture from the iPhone
 
-Raccourcis iOS (app Raccourcis) :
+In the app (added to the home screen through Safari › Share › « Add to Home Screen »): the round **+** button at the
+bottom right, on every page (title, duration 15 min by default, optional domain). On a computer or an iPad: « Capturer
+dans l'Inbox » in the menu. The address `…/semaine?capturer=1` opens the capture window directly.
 
-- **Le plus simple** : action « Ouvrir les URL » avec `http://memento.example.lan/semaine?capturer=1`
-  (ton adresse), nommée « Capturer » : « Dis Siri, Capturer », ou une icône dédiée sur l'écran d'accueil.
-- **À la voix, sans ouvrir l'app** : créer un jeton `iphone` (Configuration › Sécurité, lecture-écriture), puis
-  1. « Dicter le texte » ;
-  2. « Obtenir le contenu de l'URL » : `http://memento.example.lan/api/v1/tasks`, méthode POST, en-tête
-     `Authorization: Bearer mem_…`, corps JSON `title` = Texte dicté, `durationMin` = 15 (nombre) ;
-  3. « Afficher une notification » « Ajouté à l'Inbox ».
-  La tâche est alors journalisée « ai:iphone » et apparaît dans « À revoir ».
+iOS Shortcuts:
 
-**Souvenirs** (1.3) : « + Souvenir » dans Expériences, ou depuis Photos › Partager avec un Raccourci iOS qui
-envoie les photos à `POST /api/v1/captures` (jeton **capture**). Date tirée des photos ; les lieux
-proches sont proposés (OpenStreetMap, relayé par le serveur, désactivable) ; une photo prise à moins de 100 m du
-**domicile** (Configuration › Souvenirs › Lieux : nom et adresse) est « à la maison ». Un lien ou un lieu partagé
-devient une **envie** (Expériences › À vivre).
+- **Simplest**: the action « Open URLs » with `http://memento.example.lan/semaine?capturer=1` (your address), named
+  « Capturer »: « Hey Siri, Capturer », or its own icon on the home screen.
+- **By voice, without opening the app**: create an `iphone` token (Configuration › Sécurité, read-write), then
+  1. « Dictate Text »;
+  2. « Get Contents of URL »: `http://memento.example.lan/api/v1/tasks`, method POST, header
+     `Authorization: Bearer mem_…`, JSON body `title` = Dictated Text, `durationMin` = 15 (number);
+  3. « Show Notification » « Added to the Inbox ».
+  The task is then recorded as « ai:iphone » and appears in « À revoir ».
 
-Les deux passent par le réseau de la maison (VPN dehors).
+**Souvenirs** (1.3): « + Souvenir » in Expériences, or from Photos › Share with an iOS Shortcut that sends the photos to
+`POST /api/v1/captures` (**capture** token). The date comes from the photos; nearby places are suggested (OpenStreetMap,
+relayed by the server, can be turned off); a photo taken less than 100 m from **home** (Configuration › Souvenirs ›
+Lieux: name and address) is « à la maison ». A shared link or place becomes a **wish** (Expériences › À vivre).
 
-## Sauvegarde
+Both go through the home network (VPN when outside).
 
-La base est un seul fichier SQLite en mode WAL : `memento.db` plus `memento.db-wal` (les dernières écritures). Copier
-le fichier seul pendant que l'application tourne peut donner une copie incomplète. Les commandes ci-dessous font une
-copie à chaud cohérente (API de sauvegarde de SQLite, sans le CLI `sqlite3`), puis la vérifient (intégrité, nombre
-de domaines, objectifs, projets, tâches, rapports, migrations) ; elles n'écrasent jamais un fichier existant.
+## Backup
 
-**Chaque nuit, automatiquement** (worker, D-135) : à partir de 03:00 (heure de Paris), une copie vérifiée dans
-`backups/memento-AAAA-MM-JJ.db` du dossier de données (en production : le bind de l'hôte), puis seules les
-7 dernières sont gardées (les autres fichiers du dossier ne sont jamais touchés). Si le worker était arrêté à 03:00,
-la copie est faite plus tard dans la journée ; un échec est réessayé chaque minute et signalé une fois dans la cloche.
-Les commandes ci-dessous servent pour une copie à la main (avant une mise à jour par exemple).
+The database is a single SQLite file in WAL mode: `memento.db` plus `memento.db-wal` (the latest writes). Copying the
+file alone while the app runs may give an incomplete copy. The commands below make a consistent hot copy (SQLite backup
+API, without the `sqlite3` CLI), then check it (integrity, number of domains, objectives, projects, tasks, reports,
+migrations); they never overwrite an existing file.
+
+**Every night, automatically** (worker, D-135): from 03:00 (Paris time), a checked copy in
+`backups/memento-YYYY-MM-DD.db` of the data folder (in production: the host's bind), then only the last 7 are kept
+(other files of the folder are never touched). If the worker was stopped at 03:00, the copy is made later in the day; a
+failure is retried every minute and reported once in the bell. The commands below are for a copy by hand (before an
+update for example).
 
 ```bash
-# En dev
+# Development
 pnpm db:backup backups/$(date +%F).db
 pnpm db:verify backups/2026-11-07.db
-# En production (le fichier atterrit dans le dossier de données de l'hôte)
+# Production (the file lands in the host's data folder)
 docker exec memento node_modules/.bin/tsx packages/db/src/backup-cli.ts /data/backups/$(date +%F).db
 docker exec memento node_modules/.bin/tsx packages/db/src/verify-cli.ts /data/backups/2026-11-07.db
 ```
 
-La sauvegarde externe du dossier de données (bind) copie `memento.db` et `memento.db-wal` à des instants
-différents : elle n'est sûre que pour les fichiers de `backups/`. La placer après 03:30.
-Les photos (`photos/`) ne sont pas dans la base ni dans l'export JSON : elles se sauvegardent avec le dossier.
+An external backup of the data folder (bind) copies `memento.db` and `memento.db-wal` at different moments: it is only
+safe for the files of `backups/`. Schedule it after 03:30. The photos (`photos/`) are neither in the database nor in the
+JSON export: they are backed up with the folder. A deleted photo stays 30 days in `photos/trash`.
 
-### Restaurer
+### Restore
 
-1. Vérifier la sauvegarde choisie : `verify-cli.ts <fichier>` doit afficher `"ok":true`.
-2. Arrêter la stack (les trois conteneurs).
-3. Mettre de côté la base actuelle : `mv memento.db memento.db.avant-restauration`, de même pour `memento.db-wal`
-   et `memento.db-shm` s'ils existent.
-4. Copier la sauvegarde à la place : `cp backups/<date>.db memento.db` (propriétaire uid 1000).
-5. Démarrer la stack : les migrations éventuelles s'appliquent. `GET /api/v1/health` doit répondre `ok`.
-6. Contrôler : `verify-cli.ts /data/memento.db` (mêmes nombres qu'à l'étape 1, migrations à jour) et
-   `check-data.ts` (aucune donnée invalide).
+1. Check the chosen backup: `verify-cli.ts <file>` must print `"ok":true`.
+2. Stop the stack (the three containers).
+3. Put the current database aside: `mv memento.db memento.db.before-restore`, same for `memento.db-wal` and
+   `memento.db-shm` if they exist.
+4. Copy the backup in its place: `cp backups/<date>.db memento.db` (owner uid 1000).
+5. Start the stack: pending migrations are applied. `GET /api/v1/health` must answer `ok`.
+6. Check: `verify-cli.ts /data/memento.db` (same numbers as in step 1, migrations up to date) and `check-data.ts` (no
+   invalid data).
 
-Exercice fait le 07/11/2026 sur une copie de la sauvegarde réelle prise avant la v0.18, restaurée puis démarrée
-en v1.0.0 : intégrité ok, migrations 6 → 9, mêmes nombres d'objets avant et après, aucune donnée invalide, puis sauvegarde
-à chaud vérifiée pendant que l'API tournait.
+Rehearsed on 2026-11-07 on a copy of the real backup taken before v0.18, restored then started in v1.0.0: integrity ok,
+migrations 6 → 9, same number of objects before and after, no invalid data, then a hot backup checked while the API was
+running.
 
-## Sécurité
+## Security
 
-- Aucun secret dans le dépôt (`.env` et `data/` sont ignorés par git).
-- Mots de passe hachés en argon2id ; sessions et jetons stockés hachés (SHA-256) ; cookie `httpOnly`, `SameSite=Strict`, `Secure` derrière HTTPS (`MEMENTO_COOKIE_SECURE=true`).
-- Connexion limitée à 5 tentatives par minute et par adresse. L'en-tête `X-Forwarded-For` n'est cru que du proxy déclaré dans `MEMENTO_TRUST_PROXY` (IP ou CIDR) ; sans lui, toutes les connexions passées par le proxy partagent le même quota.
-- Pas d'exposition Internet : LAN ou VPN WireGuard uniquement.
+- No secret in the repository (`.env` and `data/` are ignored by git).
+- Passwords hashed with argon2id; sessions and tokens stored hashed (SHA-256); cookie `httpOnly`, `SameSite=Strict`,
+  `Secure` behind HTTPS (`MEMENTO_COOKIE_SECURE=true`).
+- Logins limited to 5 attempts a minute and per address. The `X-Forwarded-For` header is only trusted from the proxy
+  declared in `MEMENTO_TRUST_PROXY` (IP or CIDR); without it, all connections through the proxy share the same quota.
+- No Internet exposure: LAN or WireGuard VPN only.

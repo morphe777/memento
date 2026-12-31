@@ -18,6 +18,7 @@ import {
   photosDir,
   processPhoto,
   removePhotoFiles,
+  trashPhotoFiles,
   writePhotoFiles,
 } from './photos.ts';
 import { distanceM, getPlace, homeCandidate, placeFromCandidate, placesNearby } from './places.ts';
@@ -450,7 +451,7 @@ export function deleteSouvenir(ctx: Ctx, id: string) {
     .all()
     .map((p) => p.id);
   deleteTask(ctx, row.taskId);
-  if (ids.length && ctx.photosDir) removePhotoFiles(ctx.photosDir, ids);
+  trashPhotoFiles(ctx, ids); // D-243
   return { ok: true as const };
 }
 
@@ -691,7 +692,7 @@ export function deletePhoto(ctx: Ctx, photoId: string) {
     audit(ctx, 'photo', photoId, 'delete', p, null);
     return getSouvenir(ctx, p.souvenirId);
   });
-  if (ctx.photosDir) removePhotoFiles(ctx.photosDir, [photoId]);
+  trashPhotoFiles(ctx, [photoId]); // D-243
   return res;
 }
 

@@ -241,7 +241,7 @@ describe('RB-09 / RB-14 budget', () => {
 describe('RB-11 recurrence', () => {
   it('computes the next yearly occurrence', () => {
     expect(nextOccurrence('FREQ=YEARLY', '2026-05-20')).toBe('2027-05-20');
-    expect(nextOccurrence('RRULE:FREQ=MONTHLY', '2026-01-31')).toBe('2026-03-31');
+    expect(nextOccurrence('RRULE:FREQ=MONTHLY', '2026-01-31')).toBe('2026-02-28'); // D-241
   });
   it('validates rules', () => {
     expect(code(() => checkRecurrenceRule('NOT A RULE'))).toBe('INVALID_RECURRENCE');

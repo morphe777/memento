@@ -8,7 +8,7 @@ import { MOTIVE_HELP, MotiveText } from '../components/cap.tsx';
 import { Breadcrumb } from '../components/shell.tsx';
 import { ErrorBox, InfoTip, Loading, PageHeader } from '../components/ui.tsx';
 import { get, patch } from '../lib/api.ts';
-import { CLOSED_STYLE, isClosed, STATUS_LABEL } from '../lib/format.ts';
+import { CLOSED_STYLE, isClosed, quarterLabel, STATUS_LABEL } from '../lib/format.ts';
 import { useAction, useDomainLookup, useMe } from '../lib/hooks.ts';
 import type { Cap } from '../lib/types.ts';
 
@@ -34,7 +34,7 @@ export function CapPage() {
       <div>
         <Breadcrumb items={[{ label: 'Cap' }]} />
         <PageHeader
-          eyebrow={`${cap.quarter.replace('-', ' ')} · ${monthLabel(cap.month)}${missing ? ` · ${missing} pourquoi à écrire` : ''}`}
+          eyebrow={`${quarterLabel(cap.quarter)} · ${monthLabel(cap.month)}${missing ? ` · ${missing} pourquoi à écrire` : ''}`}
           title="Cap"
         />
       </div>

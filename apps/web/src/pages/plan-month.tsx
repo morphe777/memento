@@ -30,7 +30,7 @@ import {
   useDomainRows,
 } from '../components/ui.tsx';
 import { ApiError, get, post, put } from '../lib/api.ts';
-import { fmtDate, fmtMin, fmtMonthName } from '../lib/format.ts';
+import { fmtDate, fmtMin, fmtMonthName, quarterLabel } from '../lib/format.ts';
 import { useAction, useDomainLookup, useMe } from '../lib/hooks.ts';
 import type { MonthFocusBoard, MonthPlanningPage } from '../lib/types.ts';
 
@@ -129,7 +129,7 @@ function MonthPlan({ page, tabs }: { page: MonthPlanningPage; tabs: React.ReactN
               >
                 ‹
               </button>
-              {monthLabel(page.month)} · {page.quarter.replace('-', ' ')}
+              {monthLabel(page.month)} · {quarterLabel(page.quarter)}
               {me.data && <MonthTag month={page.month} current={me.data.today.slice(0, 7)} />}
               <button
                 type="button"
@@ -158,7 +158,7 @@ function MonthPlan({ page, tabs }: { page: MonthPlanningPage; tabs: React.ReactN
               <>
                 <span className="tip-p">Le temps par domaine, dans l'ordre de tes priorités :</span>
                 <span className="tip-f">
-                  fait ce mois-ci + reste des projets du mois + Inbox à deadline ce mois-ci
+                  fait ce mois-ci + reste des projets du mois + Inbox à échéance ce mois-ci
                 </span>
                 <span className="tip-p">Les expériences comptent ici.</span>
               </>
@@ -224,6 +224,7 @@ function MonthPlan({ page, tabs }: { page: MonthPlanningPage; tabs: React.ReactN
 /** Time of the month (D-108), in the banner shared with Planifier › Semaine. */
 function MonthTime({ page }: { page: MonthPlanningPage }) {
   const b = page.budget;
+  const daysOff = page.weeks.reduce((a, w) => a + w.daysOff, 0); // D-250
   return (
     <PlanTime
       title="Temps du mois"
@@ -231,14 +232,14 @@ function MonthTime({ page }: { page: MonthPlanningPage }) {
         <>
           <span className="tip-p">
             <b>Capacité</b> = budget de chaque semaine (ajusté dans <u>Planifier › Semaine</u>, sinon le
-            budget par défaut), au prorata de ses jours dans le mois.
+            budget par défaut), au prorata de ses jours dans le mois, vacances retirées.
           </span>
           <span className="tip-p">
             <b>Fait</b> = tout ce que tu as fait ce mois-ci (projets, Inbox, hors plan) : ça a consommé de la
             capacité.
           </span>
           <span className="tip-p">
-            <b>Prévu</b> = travail restant des projets du mois + tâches Inbox à deadline ce mois-ci (réservées
+            <b>Prévu</b> = travail restant des projets du mois + tâches Inbox à échéance ce mois-ci (réservées
             d'office).
           </span>
         </>
@@ -251,9 +252,14 @@ function MonthTime({ page }: { page: MonthPlanningPage }) {
       detail={
         <>
           <span>Capacité du mois : {fmtMin(b.capacityMin)}</span>
+          {daysOff > 0 && (
+            <span>
+              Vacances : {daysOff} jour{daysOff > 1 ? 's' : ''} sans temps disponible
+            </span>
+          )}
           {b.spentMin > 0 && <span>Déjà fait ce mois-ci : {fmtMin(b.spentMin)}</span>}
           <span>Projets du mois : {fmtMin(b.plannedMin)}</span>
-          {b.inboxReserveMin > 0 && <span>Inbox à deadline : {fmtMin(b.inboxReserveMin)}</span>}
+          {b.inboxReserveMin > 0 && <span>Inbox à échéance : {fmtMin(b.inboxReserveMin)}</span>}
           {page.weeks.some((w) => w.reason) && (
             <span>
               Semaines ajustées :{' '}
@@ -588,8 +594,8 @@ function Backlog({ page, onToggle }: { page: MonthPlanningPage; onToggle: Toggle
       title: 'Projets du trimestre',
       info: (
         <>
-          Projets prêts <b>rattachés à un objectif de {page.quarter.replace('-', ' ')}</b>, ou dont la
-          deadline tombe dans ce trimestre.
+          Projets prêts <b>rattachés à un objectif de {quarterLabel(page.quarter)}</b>, ou dont la deadline
+          tombe dans ce trimestre.
         </>
       ),
       rows: sorted.filter(ofQuarter),
@@ -632,7 +638,7 @@ function Backlog({ page, onToggle }: { page: MonthPlanningPage; onToggle: Toggle
                   title="Changer le tri (les deux listes)"
                   onClick={() => choose(sort === 'domain' ? 'deadline' : 'domain')}
                 >
-                  {sort === 'domain' ? 'Tri par domaine' : 'Tri par deadline'}
+                  {sort === 'domain' ? 'Tri par domaine' : 'Tri par échéance'}
                 </button>
               )}
             </div>
@@ -690,7 +696,7 @@ function ProjectRow({
               · Objectif : {r.objectiveTitle}
             </span>
           )}
-          {r.deadline && !chosen && <span>· deadline {fmtDate(r.deadline)}</span>}
+          {r.deadline && !chosen && <span>· échéance {fmtDate(r.deadline)}</span>}
           {r.carriedOver && <span style={{ color: 'var(--late-text)' }}>· non terminé le mois dernier</span>}
           {(r.extended || r.running) && r.monthFlag && (
             <span style={{ color: 'var(--text-2)' }}>

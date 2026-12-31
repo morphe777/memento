@@ -2,6 +2,28 @@
 
 Format : une entrée par version publiée (tag `vX.Y.Z`, image `morphe777/memento:X.Y.Z`).
 
+## 2.3.0 — 2026-12
+
+- **Ma semaine sur téléphone** : le titre de la tâche a toute la première ligne, à hauteur de la case. Focus, retard,
+  durée et projet passent dessous, le soleil à droite.
+- **Ma semaine** montre toutes les tâches prévues cette semaine et toutes celles terminées cette semaine.
+- **« Semaine prochaine »** : reporte une tâche en un geste, depuis sa fiche ou le clic droit (compte un report).
+- **Échéance aujourd'hui** : la tâche va dans la semaine et dans les tâches du jour (☀).
+- **Recherche** : le clic droit sur une tâche ou un projet trouvé ouvre son menu.
+- **Kanban au doigt** : un appui long prend la carte, un glissement fait défiler la page.
+- **Worker arrêté** : après 15 minutes sans signe de vie, un avertissement part sur tous les canaux réglés.
+- **Récurrences** : « le 31 » tombe le dernier jour des mois courts. Un objectif à échéance en fin de mois y reste quand
+  il est renouvelé. Annuler la fin d'un projet récurrent retire la copie créée, si elle n'a pas été touchée.
+- **Mois** : la capacité ne compte plus les jours de vacances.
+- **Rapports** : le rapport du trimestre montre la dérive du plan (prévu et fait, hors plan). « Cap tenu » compte le
+  travail fait avant la clôture d'un objectif. « Évitement » ignore les projets terminés ou abandonnés.
+- **Cap de la semaine** : un texte écrit à la main est gardé le lundi tant que le focus ne change pas.
+- **Photos supprimées** : gardées 30 jours dans `photos/trash` avant l'effacement.
+- **Import** : un ancien export est remis au mois en cours tout de suite.
+- **Mots** : « Échéance » et « T4 2026 » partout. Le tri « Fait / total » des projets suit les heures faites.
+- **Nouveautés** : un clic sur la version ouvre cette page.
+- **IA** : le prompt « Trimestre », inutilisé, est retiré. MCP : nouvel outil `postpone_task`.
+
 ## 2.2.0 — 2026-12
 
 Version de fiabilité, après une revue complète de l'application.
